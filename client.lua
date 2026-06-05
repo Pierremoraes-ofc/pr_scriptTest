@@ -1,0 +1,1303 @@
+local MENU_ID = "pr_scriptTest:main"
+local DETAILS_ID = "pr_scriptTest:details"
+local ASSET_VIEWER_ID = "pr_scriptTest:assetViewer"
+local openMainMenu
+local openAssetViewerMenu
+
+local function bridgeDebug(level, ...)
+    if not pr_lib or not pr_lib.debug then return end
+
+    local fn = pr_lib.debug[level]
+    if type(fn) == "function" then
+        fn(...)
+    elseif type(pr_lib.debug) == "function" then
+        pr_lib.debug(...)
+    end
+end
+
+local function bridgeReady()
+    if pr_lib then return true end
+    if _G and _G.pr_lib then
+        pr_lib = _G.pr_lib
+        return true
+    end
+
+    local ok, exportedLib = pcall(function()
+        return exports.pr_bridge:getLib()
+    end)
+
+    if ok and exportedLib then
+        pr_lib = exportedLib
+        if _G then
+            _G.pr_lib = exportedLib
+            _G.pr_scriptTestExportFallbackUsed = true
+        end
+        return true
+    end
+
+    bridgeDebug("error", "[pr_scriptTest] pr_lib nao carregou. Verifique se @pr_bridge/init.lua esta no fxmanifest e se pr_bridge iniciou antes.")
+    return false
+end
+
+local function notify(title, description, notifyType)
+    if not bridgeReady() then return end
+
+    bridgeDebug("info", ("[pr_scriptTest] Notify client: %s | %s | %s"):format(title or "N/A", description or "N/A", notifyType or "inform"))
+
+    pr_lib.notifications.Notify({
+        title = title,
+        description = description,
+        type = notifyType or "inform",
+        duration = 5000
+    })
+end
+
+local function returnToMainMenu(delay)
+    SetTimeout(delay or 250, function()
+        if bridgeReady() and openMainMenu then
+            bridgeDebug("info", "[pr_scriptTest] Retornando ao menu /prtest.")
+            openMainMenu()
+        end
+    end)
+end
+
+local function safeCall(fn, fallback)
+    if type(fn) ~= "function" then return fallback end
+
+    local ok, result = pcall(fn)
+    if not ok then
+        bridgeDebug("error", ("[pr_scriptTest] %s"):format(result))
+        return fallback
+    end
+
+    return result
+end
+
+local function encodeForDebug(value)
+    if json and json.encode then
+        local ok, encoded = pcall(json.encode, value)
+        if ok then return encoded end
+    end
+
+    return tostring(value)
+end
+
+local function getMoney(account)
+    return pr_lib.cache.remember(("money:%s"):format(account), function()
+        return safeCall(function()
+            return pr_lib.framework.GetMoney(account)
+        end, 0) or 0
+    end, 1000)
+end
+
+local function getItemCount(itemName)
+    return pr_lib.cache.remember(("item:%s"):format(itemName), function()
+        if not pr_lib.inventory.GetItemCount then return 0 end
+
+        return safeCall(function()
+            return pr_lib.inventory.GetItemCount(itemName)
+        end, 0) or 0
+    end, 1000)
+end
+
+local function getPlayerStatus()
+    if not bridgeReady() then return {} end
+
+    bridgeDebug("info", "[pr_scriptTest] Carregando dados do player no client.")
+
+    local player = pr_lib.cache.GetPlayer(1000) or {}
+    local job = safeCall(function()
+        return pr_lib.framework.GetJobInfo()
+    end, {}) or {}
+
+    local hunger = pr_lib.cache.GetMetadata("hunger", 1000)
+    local thirst = pr_lib.cache.GetMetadata("thirst", 1000)
+    local stress = pr_lib.cache.GetMetadata("stress", 1000)
+
+    return {
+        player = player,
+        job = job,
+        cash = getMoney("cash"),
+        bank = getMoney("bank"),
+        black = getMoney("black"),
+        hunger = hunger,
+        thirst = thirst,
+        stress = stress,
+        water = getItemCount("water"),
+        active = pr_lib.activeBridges or {}
+    }
+end
+
+local function formatPlayerName(player)
+    return player.fullName or ("%s %s"):format(player.firstName or "", player.lastName or ""):gsub("^%s+", ""):gsub("%s+$", "")
+end
+
+local function refreshCache()
+    bridgeDebug("info", "[pr_scriptTest] Limpando cache local de player, dinheiro e itens.")
+    pr_lib.cache.InvalidatePlayer()
+    pr_lib.cache.clearPrefix("money:")
+    pr_lib.cache.clearPrefix("item:")
+end
+
+local function openDetailsMenu()
+    bridgeDebug("info", "[pr_scriptTest] Abrindo submenu de detalhes do player.")
+
+    local status = getPlayerStatus()
+    local playerName = formatPlayerName(status.player)
+
+    pr_lib.menus.RegisterContext({
+        id = DETAILS_ID,
+        title = "Detalhes do Player",
+        menu = MENU_ID,
+        options = {
+            {
+                title = playerName ~= "" and playerName or "Player",
+                description = ("Nascimento: %s | Genero: %s"):format(status.player.dob or "N/A", status.player.gender or "N/A"),
+                icon = "user"
+            },
+            {
+                title = status.job.jobLabel or status.job.jobName or "Sem emprego",
+                description = ("Cargo: %s | Grade: %s"):format(status.job.gradeName or "N/A", status.job.grade or "N/A"),
+                icon = "briefcase"
+            },
+            {
+                title = "Necessidades",
+                description = ("Fome: %s | Sede: %s | Stress: %s"):format(status.hunger or "N/A", status.thirst or "N/A", status.stress or "N/A"),
+                icon = "heart-pulse"
+            },
+            {
+                title = "Recursos Ativos",
+                description = ("Framework: %s | Inventario: %s | Notify: %s | Menu: %s"):format(
+                    status.active.frameworks or "default",
+                    status.active.inventory or "default",
+                    status.active.notification or "default",
+                    status.active.menus or "default"
+                ),
+                icon = "plug"
+            }
+        }
+    })
+
+    pr_lib.menus.ShowContext(DETAILS_ID)
+end
+
+local function runProgressExample()
+    if not pr_lib.progress or not pr_lib.progress.doProgressbar then
+        bridgeDebug("warn", "[pr_scriptTest] Progressbar indisponivel no adapter ativo.")
+        notify("Progress", "Nenhum progressbar detectado.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    bridgeDebug("info", "[pr_scriptTest] Iniciando progressbar de teste.")
+
+    local success = pr_lib.progress.doProgressbar(2500, "Testando pr_bridge", {
+        "amb@world_human_clipboard@male@idle_a",
+        "idle_c"
+    })
+
+    bridgeDebug(success and "success" or "warn", ("[pr_scriptTest] Progressbar finalizado. success=%s"):format(tostring(success)))
+    notify("Progress", success and "Concluido com sucesso." or "Cancelado ou indisponivel.", success and "success" or "error")
+    returnToMainMenu()
+end
+
+local function getCurrentVehicle()
+    local ped = PlayerPedId()
+    local vehicle = GetVehiclePedIsIn(ped, false)
+
+    if vehicle == 0 then
+        vehicle = GetVehiclePedIsIn(ped, true)
+    end
+
+    return vehicle ~= 0 and vehicle or nil
+end
+
+local function runVehiclePropertiesExample()
+    if not pr_lib.fivem or not pr_lib.fivem.getVehicleProperties or not pr_lib.fivem.setVehicleProperties then
+        bridgeDebug("error", "[pr_scriptTest] Modulo vehicleProperties indisponivel.")
+        notify("Vehicle Properties", "Modulo pr_lib.fivem indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    local vehicle = getCurrentVehicle()
+    if not vehicle then
+        bridgeDebug("warn", "[pr_scriptTest] Vehicle Properties sem veiculo atual.")
+        notify("Vehicle Properties", "Entre em um veiculo para testar.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    local props = pr_lib.fivem.getVehicleProperties(vehicle)
+    if not props then
+        bridgeDebug("error", "[pr_scriptTest] Falha ao ler propriedades do veiculo.")
+        notify("Vehicle Properties", "Nao foi possivel ler as propriedades.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    bridgeDebug("info", ("[pr_scriptTest] Props carregadas do veiculo. entity=%s plate=%s fuel=%s"):format(vehicle, props.plate or "N/A", props.fuelLevel or "N/A"))
+
+    pr_lib.fivem.setVehicleProperties(vehicle, props, false)
+
+    local netId = pr_lib.fivem.net and pr_lib.fivem.net.getNetId and pr_lib.fivem.net.getNetId(vehicle)
+    local owner = pr_lib.fivem.net and pr_lib.fivem.net.getOwner and pr_lib.fivem.net.getOwner(vehicle) or "N/A"
+
+    if pr_lib.fivem.vehicleCache then
+        pr_lib.fivem.vehicleCache.set(vehicle, {
+            entity = vehicle,
+            netId = netId,
+            plate = props.plate,
+            props = props,
+            type = "test",
+            updatedAt = GetGameTimer(),
+        })
+    end
+
+    local message = ("Plate: %s | NetId: %s | Owner: %s | Fuel: %s"):format(
+        props.plate or "N/A",
+        netId or "N/A",
+        owner or "N/A",
+        props.fuelLevel or "N/A"
+    )
+
+    notify("Vehicle Properties", message, "success")
+    bridgeDebug("success", ("[pr_scriptTest] Vehicle Properties client OK: %s"):format(message))
+
+    if netId then
+        bridgeDebug("info", ("[pr_scriptTest] Enviando props ao server. netId=%s"):format(netId))
+        TriggerServerEvent("pr_scriptTest:server:vehiclePropertiesApply", netId, props)
+    else
+        returnToMainMenu()
+    end
+end
+
+local function runVehicleNetCacheExample()
+    if not pr_lib.fivem or not pr_lib.fivem.net or not pr_lib.fivem.vehicleCache then
+        bridgeDebug("error", "[pr_scriptTest] Modulo net/cache indisponivel.")
+        notify("Net / Cache / State", "Modulo pr_lib.fivem.net ou vehicleCache indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    local vehicle = getCurrentVehicle()
+    if not vehicle then
+        bridgeDebug("warn", "[pr_scriptTest] Net/cache sem veiculo atual.")
+        notify("Net / Cache / State", "Entre em um veiculo para testar.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    local netId = pr_lib.fivem.net.getNetId(vehicle)
+    local resolvedVehicle, resolvedNetId = pr_lib.fivem.net.resolveVehicle(netId or vehicle, 1000)
+    local owner = pr_lib.fivem.net.getOwner(resolvedVehicle or vehicle) or "N/A"
+    local plate = GetVehicleNumberPlateText(vehicle)
+
+    pr_lib.fivem.vehicleCache.set(vehicle, {
+        entity = vehicle,
+        netId = netId,
+        plate = plate,
+        type = "client_net_cache_test",
+        updatedAt = GetGameTimer(),
+    })
+
+    local cacheByEntity = pr_lib.fivem.vehicleCache.get(vehicle)
+    local cacheByPlate = pr_lib.fivem.vehicleCache.getByPlate(plate)
+    local cacheOk = cacheByEntity ~= nil and cacheByPlate ~= nil
+
+    bridgeDebug(cacheOk and "success" or "warn", ("[pr_scriptTest] Net/cache client. vehicle=%s netId=%s resolved=%s plate=%s cache=%s"):format(
+        vehicle,
+        netId or "N/A",
+        resolvedNetId or "N/A",
+        plate or "N/A",
+        cacheOk and "OK" or "FAIL"
+    ))
+
+    notify("Net / Cache / State", ("NetId: %s | Owner: %s | Cache: %s"):format(
+        resolvedNetId or netId or "N/A",
+        owner,
+        cacheOk and "OK" or "FAIL"
+    ), cacheOk and "success" or "error")
+
+    if netId then
+        bridgeDebug("info", ("[pr_scriptTest] Enviando net/cache ao server. netId=%s plate=%s"):format(netId, plate or "N/A"))
+        TriggerServerEvent("pr_scriptTest:server:netCacheCheck", netId, plate)
+    else
+        returnToMainMenu()
+    end
+end
+
+local function runAssetUrlsExample()
+    if not pr_lib.fivem or not pr_lib.fivem.blips then
+        bridgeDebug("error", "[pr_scriptTest] Modulo blips indisponivel.")
+        notify("Blips / URLs", "Modulo pr_lib.fivem.blips indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    local blipInfo = pr_lib.fivem.blips.describe(60, 2)
+    local pedUrl = pr_lib.fivem.blips.getPedImageUrl("a_m_m_business_01")
+    local vehicleUrl = pr_lib.fivem.blips.getVehicleImageUrl("adder")
+    local weaponUrl = pr_lib.fivem.blips.getWeaponImageUrl("weapon_pistol")
+    local markerUrl = pr_lib.fivem.blips.getMarkerImageUrl(1)
+
+    bridgeDebug("info", ("[pr_scriptTest] Blip URL: %s"):format(blipInfo.image or "N/A"))
+    bridgeDebug("info", ("[pr_scriptTest] Ped URL: %s | Vehicle URL: %s | Weapon URL: %s | Marker URL: %s"):format(
+        pedUrl or "N/A",
+        vehicleUrl or "N/A",
+        weaponUrl or "N/A",
+        markerUrl or "N/A"
+    ))
+
+    notify("Blips / URLs", ("Blip: %s | Cor: %s"):format(
+        blipInfo.name or "N/A",
+        blipInfo.color and blipInfo.color.name or "N/A"
+    ), "success")
+    returnToMainMenu()
+end
+
+local function showAssetSelection(title, url)
+    bridgeDebug("info", ("[pr_scriptTest] Asset viewer: %s | %s"):format(title or "N/A", url or "N/A"))
+    notify("Asset Viewer", title or "Asset selecionado.", "inform")
+
+    SetTimeout(250, function()
+        if openAssetViewerMenu then openAssetViewerMenu() end
+    end)
+end
+
+local function buildAssetOption(data)
+    return {
+        title = data.title,
+        description = data.description,
+        icon = data.icon,
+        iconColor = data.iconColor,
+        image = data.image,
+        metadata = data.metadata,
+        onSelect = function()
+            showAssetSelection(data.title, data.image)
+        end
+    }
+end
+
+openAssetViewerMenu = function()
+    if not bridgeReady() or not pr_lib.fivem or not pr_lib.fivem.blips then
+        notify("Asset Viewer", "Modulo pr_lib.fivem.blips indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    local assets = pr_lib.fivem.blips
+    local police = assets.describe(60, 2)
+    local mechanic = assets.describe(72, 4)
+    local hospital = assets.describe(61, 1)
+    local green = assets.getColorInfo(2) or {}
+    local blue = assets.getColorInfo(4) or {}
+    local markerUrl = assets.getMarkerImageUrl(1)
+    local checkpointUrl = assets.getCheckpointImageUrl(4)
+    local pedUrl = assets.getPedImageUrl("a_m_m_business_01")
+    local playerPedUrl = assets.getPedImageUrl("mp_m_freemode_01")
+    local vehicleUrl = assets.getVehicleImageUrl("adder")
+    local policeVehicleUrl = assets.getVehicleImageUrl("police")
+    local weaponUrl = assets.getWeaponImageUrl("weapon_pistol")
+
+    pr_lib.menus.RegisterContext({
+        id = ASSET_VIEWER_ID,
+        title = "Asset Viewer",
+        menu = MENU_ID,
+        options = {
+            buildAssetOption({
+                title = ("Blip %s"):format(police.id or 60),
+                description = police.name or "radar_police_station",
+                icon = "map-pin",
+                image = police.image,
+                metadata = {
+                    { label = "Sprite", value = police.name or "N/A" },
+                    { label = "Color", value = police.color and police.color.name or "N/A" },
+                    { label = "URL", value = police.image or "N/A" },
+                }
+            }),
+            buildAssetOption({
+                title = ("Blip %s"):format(mechanic.id or 72),
+                description = mechanic.name or "radar_car_mod_shop",
+                icon = "wrench",
+                image = mechanic.image,
+                metadata = {
+                    { label = "Sprite", value = mechanic.name or "N/A" },
+                    { label = "Color", value = mechanic.color and mechanic.color.name or "N/A" },
+                    { label = "URL", value = mechanic.image or "N/A" },
+                }
+            }),
+            buildAssetOption({
+                title = ("Blip %s"):format(hospital.id or 61),
+                description = hospital.name or "radar_hospital",
+                icon = "heart-pulse",
+                image = hospital.image,
+                metadata = {
+                    { label = "Sprite", value = hospital.name or "N/A" },
+                    { label = "Color", value = hospital.color and hospital.color.name or "N/A" },
+                    { label = "URL", value = hospital.image or "N/A" },
+                }
+            }),
+            buildAssetOption({
+                title = "Blip Color 2",
+                description = ("%s | %s"):format(green.name or "Green", green.color or "#71cb71"),
+                icon = "palette",
+                iconColor = green.color or "#71cb71",
+                metadata = {
+                    { label = "Name", value = green.name or "Green" },
+                    { label = "HEX", value = green.color or "#71cb71" },
+                }
+            }),
+            buildAssetOption({
+                title = "Blip Color 4",
+                description = ("%s | %s"):format(blue.name or "Blue", blue.color or "#5db6e5"),
+                icon = "palette",
+                iconColor = blue.color or "#5db6e5",
+                metadata = {
+                    { label = "Name", value = blue.name or "Blue" },
+                    { label = "HEX", value = blue.color or "#5db6e5" },
+                }
+            }),
+            buildAssetOption({
+                title = "Marker 1",
+                description = "docs.fivem.net/markers/1.png",
+                icon = "locate-fixed",
+                image = markerUrl,
+                metadata = {
+                    { label = "URL", value = markerUrl or "N/A" },
+                }
+            }),
+            buildAssetOption({
+                title = "Checkpoint 4",
+                description = "docs.fivem.net/checkpoints/4.png",
+                icon = "circle-dot",
+                image = checkpointUrl,
+                metadata = {
+                    { label = "URL", value = checkpointUrl or "N/A" },
+                }
+            }),
+            buildAssetOption({
+                title = "Ped a_m_m_business_01",
+                description = "Modelo de ped comum",
+                icon = "user",
+                image = pedUrl,
+                metadata = {
+                    { label = "Model", value = "a_m_m_business_01" },
+                    { label = "URL", value = pedUrl or "N/A" },
+                }
+            }),
+            buildAssetOption({
+                title = "Ped mp_m_freemode_01",
+                description = "Modelo player masculino",
+                icon = "user",
+                image = playerPedUrl,
+                metadata = {
+                    { label = "Model", value = "mp_m_freemode_01" },
+                    { label = "URL", value = playerPedUrl or "N/A" },
+                }
+            }),
+            buildAssetOption({
+                title = "Vehicle adder",
+                description = "Modelo de veiculo",
+                icon = "car",
+                image = vehicleUrl,
+                metadata = {
+                    { label = "Model", value = "adder" },
+                    { label = "URL", value = vehicleUrl or "N/A" },
+                }
+            }),
+            buildAssetOption({
+                title = "Vehicle police",
+                description = "Modelo de veiculo policial",
+                icon = "car",
+                image = policeVehicleUrl,
+                metadata = {
+                    { label = "Model", value = "police" },
+                    { label = "URL", value = policeVehicleUrl or "N/A" },
+                }
+            }),
+            buildAssetOption({
+                title = "Weapon pistol",
+                description = "Modelo de arma",
+                icon = "target",
+                image = weaponUrl,
+                metadata = {
+                    { label = "Model", value = "weapon_pistol" },
+                    { label = "URL", value = weaponUrl or "N/A" },
+                }
+            }),
+        }
+    })
+
+    pr_lib.menus.ShowContext(ASSET_VIEWER_ID)
+end
+
+local function runStreamingObjectsExample()
+    if not pr_lib.fivem or not pr_lib.fivem.streaming or not pr_lib.fivem.objects then
+        bridgeDebug("error", "[pr_scriptTest] Modulo streaming/objects indisponivel.")
+        notify("Streaming / Objects", "Modulo streaming ou objects indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        local model = "prop_toolchest_05"
+        local loaded = pr_lib.fivem.streaming.requestModel(model, 1500)
+        local coords = GetEntityCoords(PlayerPedId())
+        local heading = GetEntityHeading(PlayerPedId())
+        local objectPreview
+        local pedPreview
+        local vehiclePreview
+
+        if pr_lib.fivem.streaming.createObject then
+            objectPreview = pr_lib.fivem.streaming.createObject("prop_barrel_02a", GetOffsetFromEntityInWorldCoords(PlayerPedId(), -1.5, 3.0, 0.0), {
+                alpha = 150,
+                collision = false,
+                freeze = true,
+                invincible = true,
+                modelTimeout = 2000,
+            })
+        end
+
+        if pr_lib.fivem.streaming.createPed then
+            pedPreview = pr_lib.fivem.streaming.createPed("a_m_m_business_01", GetOffsetFromEntityInWorldCoords(PlayerPedId(), 0.0, 3.0, 0.0), heading, {
+                alpha = 150,
+                collision = false,
+                freeze = true,
+                invincible = true,
+                modelTimeout = 2000,
+            })
+        end
+
+        if pr_lib.fivem.streaming.createVehicle then
+            vehiclePreview = pr_lib.fivem.streaming.createVehicle("pounder", GetOffsetFromEntityInWorldCoords(PlayerPedId(), 2.5, 5.5, 0.0), heading, {
+                alpha = 150,
+                collision = false,
+                freeze = true,
+                invincible = true,
+                modelTimeout = 2500,
+            })
+        end
+
+        local nearObjects = pr_lib.fivem.objects.getByModelInRadius(model, coords, 15.0)
+        local nearVehicles = pr_lib.fivem.objects.getVehiclesInRadius(coords, 30.0)
+        local poolObjects = pr_lib.fivem.objects.getObjectsInRadiusUsingPool(coords, 30.0)
+        local poolVehicles = pr_lib.fivem.objects.getVehiclesInRadiusUsingPool(coords, 30.0)
+        local poolPeds = pr_lib.fivem.objects.getPedsInRadius(coords, 30.0)
+        local poolNetObjects = pr_lib.fivem.objects.getNetworkedObjectsInRadius(coords, 30.0)
+        local poolPickups = pr_lib.fivem.objects.getPickupsInRadius(coords, 30.0)
+
+        pr_lib.fivem.streaming.releaseModel(model)
+
+        SetTimeout(4500, function()
+            if pr_lib and pr_lib.fivem and pr_lib.fivem.streaming and pr_lib.fivem.streaming.deleteEntity then
+                pr_lib.fivem.streaming.deleteEntity(objectPreview)
+                pr_lib.fivem.streaming.deleteEntity(pedPreview)
+                pr_lib.fivem.streaming.deleteEntity(vehiclePreview)
+            end
+        end)
+
+        bridgeDebug(loaded and "success" or "warn", ("[pr_scriptTest] Streaming model=%s loaded=%s previewObject=%s previewPed=%s previewVehicle=%s noPoolObjects=%s noPoolVehicles=%s poolObjects=%s poolVehicles=%s poolPeds=%s poolNetObjects=%s poolPickups=%s"):format(
+            model,
+            tostring(loaded),
+            tostring(objectPreview or "N/A"),
+            tostring(pedPreview or "N/A"),
+            tostring(vehiclePreview or "N/A"),
+            #nearObjects,
+            #nearVehicles,
+            #poolObjects,
+            #poolVehicles,
+            #poolPeds,
+            #poolNetObjects,
+            #poolPickups
+        ))
+
+        notify("Streaming / Objects", ("Model: %s | NoPool O/V: %s/%s | Pool P/O/V/N/P: %s/%s/%s/%s/%s"):format(
+            loaded and "OK" or "FAIL",
+            #nearObjects,
+            #nearVehicles,
+            #poolPeds,
+            #poolObjects,
+            #poolVehicles,
+            #poolNetObjects,
+            #poolPickups
+        ), loaded and "success" or "error")
+        returnToMainMenu()
+    end)
+end
+
+local function runCallbackTuningExample()
+    if not pr_lib.callback or not pr_lib.callback.await then
+        bridgeDebug("error", "[pr_scriptTest] Callback bridge indisponivel.")
+        notify("Callback / Tuning", "Modulo pr_lib.callback indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        local data, err = pr_lib.callback.await("pr_scriptTest:server:callbackSummary", 5000, {
+            action = "callback_tuning",
+            command = "prtest",
+        })
+
+        local vehicle = getCurrentVehicle()
+        local tuningOk = false
+
+        if vehicle and pr_lib.fivem and pr_lib.fivem.tuning then
+            local snapshot = pr_lib.fivem.tuning.snapshot(vehicle)
+            tuningOk = snapshot and pr_lib.fivem.tuning.restore(vehicle, snapshot, false) == true
+        end
+
+        bridgeDebug(data and "success" or "error", ("[pr_scriptTest] Callback result player=%s err=%s tuning=%s"):format(
+            data and data.player or "N/A",
+            err or "N/A",
+            tostring(tuningOk)
+        ))
+
+        notify("Callback / Tuning", data and ("Server: %s | Tuning: %s"):format(data.player or "Player", tuningOk and "OK" or "sem veiculo") or ("Falha: %s"):format(err or "N/A"), data and "success" or "error")
+        returnToMainMenu()
+    end)
+end
+
+local function runInstructionalButtonsExample(clickable)
+    if not pr_lib.fivem or not pr_lib.fivem.instructionalButtons then
+        bridgeDebug("error", "[pr_scriptTest] Modulo instructionalButtons indisponivel.")
+        notify("Instructional Buttons", "Modulo pr_lib.fivem.instructionalButtons indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        local pressed, button, controlId
+
+        if clickable then
+            pressed, button, controlId = pr_lib.fivem.instructionalButtons.showClickable("Select", "~INPUT_FRONTEND_ACCEPT~", 201, {
+                duration = 5000,
+                disableMouseControls = true,
+            })
+        else
+            pressed, button, controlId = pr_lib.fivem.instructionalButtons.showSimple("Select", "~INPUT_FRONTEND_ACCEPT~", {
+                duration = 5000,
+                controlId = 201,
+            })
+        end
+
+        bridgeDebug(pressed and "success" or "info", ("[pr_scriptTest] Instructional Buttons %s finalizado. pressed=%s label=%s control=%s"):format(
+            clickable and "clickable" or "simple",
+            tostring(pressed),
+            button and (button.label or button.text) or "N/A",
+            controlId or "N/A"
+        ))
+
+        notify("Instructional Buttons", pressed and ("Controle pressionado: %s"):format(controlId or "N/A") or "Preview finalizado sem input.", pressed and "success" or "inform")
+        returnToMainMenu()
+    end)
+end
+
+local function runDrawTextExample()
+    if not pr_lib.fivem or not pr_lib.fivem.drawtext or not pr_lib.fivem.drawtext.drawText2d or not pr_lib.fivem.drawtext.drawText3d then
+        bridgeDebug("error", "[pr_scriptTest] Modulo drawtext indisponivel.")
+        notify("DrawText", "Modulo pr_lib.fivem.drawtext indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    bridgeDebug("info", "[pr_scriptTest] Exibindo DrawText via pr_lib.fivem.drawtext.")
+
+    CreateThread(function()
+        local expires = GetGameTimer() + 3500
+
+        while GetGameTimer() < expires do
+            local ped = PlayerPedId()
+            local coords = GetOffsetFromEntityInWorldCoords(ped, 0.0, 1.8, 0.6)
+
+            pr_lib.fivem.drawtext.drawText2d({
+                text = "pr_bridge drawText2d nativo",
+                coords = vec2(0.06, 0.12),
+                scale = 0.42,
+                font = 4,
+                color = vec4(255, 255, 255, 255),
+                width = 0.0,
+                height = 0.0,
+                align = "left",
+                wrapLeft = 0.05,
+                wrapRight = 0.95,
+                enableDropShadow = true,
+                enableOutline = true,
+            })
+
+            pr_lib.fivem.drawtext.drawText3d({
+                text = "drawText3d",
+                coords = coords,
+                scale = vec2(0.35, 0.35),
+                font = 4,
+                color = vec4(255, 255, 255, 255),
+                align = "left",
+                enableDropShadow = true,
+                enableOutline = true,
+            })
+
+            Wait(0)
+        end
+
+        notify("DrawText", "DrawText exibido e removido com sucesso.", "success")
+        returnToMainMenu()
+    end)
+end
+
+local function runDevLaserExample()
+    if not pr_lib.fivem or not pr_lib.fivem.devlaser or not pr_lib.fivem.devlaser.toggle then
+        bridgeDebug("error", "[pr_scriptTest] Modulo devlaser indisponivel.")
+        notify("DevLaser", "Modulo pr_lib.fivem.devlaser indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    local starting = not pr_lib.fivem.devlaser.isActive()
+
+    pr_lib.fivem.devlaser.toggle({
+        distance = 1000.0,
+        flags = -1,
+        onCopy = function(action, value, data)
+            bridgeDebug("info", ("[pr_scriptTest] DevLaser copy action=%s value=%s entity=%s netId=%s model=%s"):format(
+                action or "N/A",
+                value or "N/A",
+                data and data.entity or "N/A",
+                data and data.netId or "N/A",
+                data and data.modelHash or "N/A"
+            ))
+        end,
+        onStop = function()
+            notify("DevLaser", "DevLaser finalizado.", "inform")
+            returnToMainMenu()
+        end,
+    })
+
+    bridgeDebug("info", ("[pr_scriptTest] DevLaser %s. Mire em objeto, ped ou veiculo."):format(starting and "iniciado" or "parado"))
+    notify("DevLaser", starting and "Laser iniciado. BACKSPACE finaliza." or "Laser parado.", starting and "inform" or "success")
+end
+
+local function getDevTools()
+    if not pr_lib.fivem then return nil end
+    return pr_lib.fivem.devtools or pr_lib.fivem.devTools or pr_lib.devtools or pr_lib.devTools
+end
+
+local function finishDevToolsExample(label, result)
+    local hasResult = result ~= nil
+    bridgeDebug(hasResult and "success" or "info", ("[pr_scriptTest] %s finalizado result=%s"):format(label, encodeForDebug(result or {})))
+    notify(label, hasResult and "Resultado enviado ao F8 via pr_lib.debug." or "Ferramenta cancelada.", hasResult and "success" or "inform")
+    returnToMainMenu()
+end
+
+local function runDevToolsPlacementExample(kind)
+    local devtools = getDevTools()
+    if not devtools then
+        bridgeDebug("error", "[pr_scriptTest] Modulo devtools indisponivel.")
+        notify("DevTools", "Modulo pr_lib.fivem.devtools indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    local setups = {
+        vehicle = { method = "placeVehicle", model = "pounder", maxSlots = 0, title = "DevTools Vehicle" },
+        ped = { method = "placePed", model = "a_m_m_business_01", maxSlots = 0, title = "DevTools Ped" },
+        object = { method = "placeObject", model = "prop_barrel_02a", maxSlots = 0, title = "DevTools Object" },
+    }
+    local setup = setups[kind]
+
+    if not setup or type(devtools[setup.method]) ~= "function" then
+        bridgeDebug("error", ("[pr_scriptTest] Metodo devtools ausente para %s."):format(tostring(kind)))
+        notify("DevTools", "Metodo de placement indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    bridgeDebug("info", ("[pr_scriptTest] Iniciando %s model=%s maxSlots=%s"):format(setup.title, setup.model, setup.maxSlots))
+    notify(setup.title, "LMB posiciona, setas cima/baixo ajustam altura, G encosta no chao, ENTER salva.", "inform")
+
+    local callbackCalled = false
+    local started = devtools[setup.method](setup.model, setup.maxSlots, function(result)
+        callbackCalled = true
+        finishDevToolsExample(setup.title, result)
+    end, {
+        freezePlayer = true,
+        moveSpeed = 0.6,
+    })
+
+    if not started and not callbackCalled then
+        bridgeDebug("error", ("[pr_scriptTest] Falha ao iniciar %s."):format(setup.title))
+        notify(setup.title, "Nao foi possivel iniciar a ferramenta.", "error")
+        returnToMainMenu()
+    end
+end
+
+local function runDevToolsPolyzoneExample()
+    local devtools = getDevTools()
+    if not devtools or type(devtools.drawPolyzone3D or devtools.createPolyzone) ~= "function" then
+        bridgeDebug("error", "[pr_scriptTest] DevTools polyzone indisponivel.")
+        notify("DevTools Polyzone", "Modulo de polyzone indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    local drawPolyzone = devtools.drawPolyzone3D or devtools.createPolyzone
+    bridgeDebug("info", "[pr_scriptTest] Iniciando DevTools Polyzone.")
+    notify("DevTools Polyzone", "LMB adiciona ponto, RMB desfaz, ENTER salva, BACKSPACE cancela.", "inform")
+
+    local callbackCalled = false
+    local started = drawPolyzone({
+        freezePlayer = true,
+        minPoints = 3,
+        wallHeight = 2.5,
+        moveSpeed = 0.6,
+    }, function(points)
+        callbackCalled = true
+        finishDevToolsExample("DevTools Polyzone", points)
+    end)
+
+    if not started and not callbackCalled then
+        bridgeDebug("error", "[pr_scriptTest] Falha ao iniciar DevTools Polyzone.")
+        notify("DevTools Polyzone", "Nao foi possivel iniciar a ferramenta.", "error")
+        returnToMainMenu()
+    end
+end
+
+local function runDevToolsSphereZoneExample()
+    local devtools = getDevTools()
+    if not devtools or type(devtools.drawSphereZone3D or devtools.createSphereZone) ~= "function" then
+        bridgeDebug("error", "[pr_scriptTest] DevTools sphere zone indisponivel.")
+        notify("DevTools Sphere", "Modulo de sphere zone indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    local drawSphere = devtools.drawSphereZone3D or devtools.createSphereZone
+    bridgeDebug("info", "[pr_scriptTest] Iniciando DevTools Sphere Zone.")
+    notify("DevTools Sphere", "LMB fixa centro, RMB move centro, scroll ajusta raio, ENTER salva.", "inform")
+
+    local callbackCalled = false
+    local started = drawSphere({
+        freezePlayer = true,
+        radius = 2.0,
+        radiusStep = 0.25,
+        moveSpeed = 0.6,
+    }, function(result)
+        callbackCalled = true
+        finishDevToolsExample("DevTools Sphere", result)
+    end)
+
+    if not started and not callbackCalled then
+        bridgeDebug("error", "[pr_scriptTest] Falha ao iniciar DevTools Sphere Zone.")
+        notify("DevTools Sphere", "Nao foi possivel iniciar a ferramenta.", "error")
+        returnToMainMenu()
+    end
+end
+
+local gizmoTestActive = false
+
+local function cleanupGizmoTest(object)
+    if pr_lib and pr_lib.fivem then
+        if pr_lib.fivem.gizmo and pr_lib.fivem.gizmo.stop then
+            pr_lib.fivem.gizmo.stop()
+        end
+
+        if pr_lib.fivem.editorCamera and pr_lib.fivem.editorCamera.stop then
+            pr_lib.fivem.editorCamera.stop()
+        end
+
+        if pr_lib.fivem.drawtext and pr_lib.fivem.drawtext.hide then
+            pr_lib.fivem.drawtext.hide()
+        end
+    end
+
+    SetNuiFocus(false, false)
+    SetNuiFocusKeepInput(false)
+
+    if object and DoesEntityExist(object) then
+        DeleteObject(object)
+    end
+
+    gizmoTestActive = false
+end
+
+local function runGizmoEditorExample()
+    if gizmoTestActive then
+        notify("Gizmo", "Teste de gizmo ja esta aberto.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    if not pr_lib.fivem
+        or not pr_lib.fivem.gizmo
+        or not pr_lib.fivem.editorCamera
+        or not pr_lib.fivem.streaming
+    then
+        bridgeDebug("error", "[pr_scriptTest] Modulos gizmo/editorCamera/streaming indisponiveis.")
+        notify("Gizmo", "Modulo de gizmo/editorCamera indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        gizmoTestActive = true
+
+        local model = "prop_toolchest_05"
+        local loaded, modelHash = pr_lib.fivem.streaming.requestModel(model, 3000)
+        if not loaded then
+            gizmoTestActive = false
+            notify("Gizmo", "Nao foi possivel carregar o objeto de teste.", "error")
+            returnToMainMenu()
+            return
+        end
+
+        local ped = PlayerPedId()
+        local spawnCoords = GetOffsetFromEntityInWorldCoords(ped, 0.0, 2.0, 0.0)
+        local object = CreateObjectNoOffset(modelHash, spawnCoords.x, spawnCoords.y, spawnCoords.z, true, true, false)
+        pr_lib.fivem.streaming.releaseModel(modelHash)
+
+        if not object or object == 0 then
+            gizmoTestActive = false
+            notify("Gizmo", "Falha ao criar objeto de teste.", "error")
+            returnToMainMenu()
+            return
+        end
+
+        SetEntityHeading(object, GetEntityHeading(ped))
+        SetEntityAsMissionEntity(object, true, true)
+        SetEntityCollision(object, false, false)
+        FreezeEntityPosition(object, true)
+
+        local editPos = GetEntityCoords(object)
+        local editRot = GetEntityRotation(object, 2)
+
+        SetNuiFocus(true, true)
+        SetNuiFocusKeepInput(true)
+
+        pr_lib.fivem.editorCamera.start(object)
+        if pr_lib.fivem.editorCamera.smoothTransitionToEntity then
+            pr_lib.fivem.editorCamera.smoothTransitionToEntity(object, 2.0)
+        end
+
+        pr_lib.fivem.gizmo.start(object, function(newPos)
+            editPos = newPos
+            editRot = GetEntityRotation(object, 2)
+            return true
+        end, vector3(0.0, 0.0, 0.0), {
+            showPreview = true,
+            previewTitle = "pr_bridge Gizmo Test",
+            handlePrecisionToggle = true,
+            onPrecisionModeChange = function(enabled)
+                editPos = GetEntityCoords(object)
+                editRot = GetEntityRotation(object, 2)
+                SetNuiFocus(not enabled, not enabled)
+                SetNuiFocusKeepInput(true)
+                bridgeDebug("info", ("[pr_scriptTest] Gizmo precisionMode=%s"):format(tostring(enabled)))
+            end,
+        })
+
+        bridgeDebug("info", "[pr_scriptTest] Gizmo editor iniciado. TAB alterna precision, ENTER confirma, BACKSPACE cancela.")
+        notify("Gizmo", "Editor iniciado. Use TAB para alternar os modos.", "inform")
+
+        while gizmoTestActive and DoesEntityExist(object) do
+            Wait(0)
+
+            if pr_lib.fivem.gizmo.isPrecisionMode and pr_lib.fivem.gizmo.isPrecisionMode() then
+                EnableControlAction(0, 1, true)
+                EnableControlAction(0, 2, true)
+                SetPauseMenuActive(false)
+
+                for _, control in ipairs({ 32, 31, 34, 35, 44, 38, 174, 175, 172, 173, 83, 84, 314, 315, 241, 242 }) do
+                    DisableControlAction(0, control, true)
+                end
+
+                local precisionSpeed = pr_lib.fivem.gizmo.getPrecisionSpeed and pr_lib.fivem.gizmo.getPrecisionSpeed() or 1.0
+                local speed = (IsControlPressed(0, 21) and 0.04 or 0.015) * precisionSpeed
+                local rotSpeed = (IsControlPressed(0, 21) and 3.0 or 1.0) * precisionSpeed
+                local right, forward = GetEntityMatrix(object)
+                local moved = false
+                local rotated = false
+
+                if IsDisabledControlPressed(0, 32) then editPos = editPos + forward * speed; moved = true end
+                if IsDisabledControlPressed(0, 31) then editPos = editPos - forward * speed; moved = true end
+                if IsDisabledControlPressed(0, 34) then editPos = editPos - right * speed; moved = true end
+                if IsDisabledControlPressed(0, 35) then editPos = editPos + right * speed; moved = true end
+                if IsDisabledControlPressed(0, 241) then editPos = editPos + vector3(0.0, 0.0, speed); moved = true end
+                if IsDisabledControlPressed(0, 242) then editPos = editPos - vector3(0.0, 0.0, speed); moved = true end
+
+                if IsDisabledControlPressed(0, 44) then editRot = vector3(editRot.x, editRot.y, editRot.z + rotSpeed); rotated = true end
+                if IsDisabledControlPressed(0, 38) then editRot = vector3(editRot.x, editRot.y, editRot.z - rotSpeed); rotated = true end
+                if IsDisabledControlPressed(0, 174) then editRot = vector3(editRot.x, editRot.y - rotSpeed, editRot.z); rotated = true end
+                if IsDisabledControlPressed(0, 175) then editRot = vector3(editRot.x, editRot.y + rotSpeed, editRot.z); rotated = true end
+                if IsDisabledControlPressed(0, 172) then editRot = vector3(editRot.x - rotSpeed, editRot.y, editRot.z); rotated = true end
+                if IsDisabledControlPressed(0, 173) then editRot = vector3(editRot.x + rotSpeed, editRot.y, editRot.z); rotated = true end
+
+                if moved then
+                    SetEntityCoordsNoOffset(object, editPos.x, editPos.y, editPos.z, false, false, false)
+                end
+
+                if rotated then
+                    SetEntityRotation(object, editRot.x, editRot.y, editRot.z, 2, true)
+                end
+            else
+                editPos = GetEntityCoords(object)
+                editRot = GetEntityRotation(object, 2)
+            end
+
+            local confirm = IsDisabledControlJustPressed(0, 201) or IsControlJustPressed(0, 201)
+                or IsDisabledControlJustPressed(0, 191) or IsControlJustPressed(0, 191)
+            local rightMousePressed = IsDisabledControlPressed(0, 25)
+                or IsControlPressed(0, 25)
+                or IsDisabledControlJustPressed(0, 25)
+                or IsControlJustPressed(0, 25)
+            local leftMousePressed = IsDisabledControlPressed(0, 24)
+                or IsControlPressed(0, 24)
+                or IsDisabledControlJustPressed(0, 24)
+                or IsControlJustPressed(0, 24)
+            local cancel = not leftMousePressed and not rightMousePressed
+                and (IsDisabledControlJustPressed(0, 177) or IsControlJustPressed(0, 177))
+
+            if confirm or cancel then
+                local finalCoords = GetEntityCoords(object)
+                local finalRot = GetEntityRotation(object, 2)
+                bridgeDebug(confirm and "success" or "info", ("[pr_scriptTest] Gizmo finalizado. confirm=%s coords=%.3f %.3f %.3f rot=%.2f %.2f %.2f"):format(
+                    tostring(confirm),
+                    finalCoords.x, finalCoords.y, finalCoords.z,
+                    finalRot.x, finalRot.y, finalRot.z
+                ))
+
+                cleanupGizmoTest(object)
+                notify("Gizmo", confirm and "Editor confirmado." or "Editor cancelado.", confirm and "success" or "inform")
+                returnToMainMenu()
+                break
+            end
+        end
+
+        if gizmoTestActive then
+            cleanupGizmoTest(object)
+            returnToMainMenu()
+        end
+    end)
+end
+
+openMainMenu = function()
+    bridgeDebug("info", "[pr_scriptTest] Abrindo menu principal /prtest.")
+
+    local status = getPlayerStatus()
+    local playerName = formatPlayerName(status.player)
+
+    pr_lib.menus.RegisterContext({
+        id = MENU_ID,
+        title = "pr_bridge Test",
+        options = {
+            {
+                title = playerName ~= "" and playerName or "Player",
+                description = "Dados vindos de pr_lib.framework + pr_lib.cache",
+                icon = "user",
+                onSelect = openDetailsMenu
+            },
+            {
+                title = "Dinheiro",
+                description = ("Cash: %s | Banco: %s | Black: %s"):format(status.cash, status.bank, status.black),
+                icon = "wallet",
+                readOnly = true
+            },
+            {
+                title = "Inventario",
+                description = ("water: %s"):format(status.water),
+                icon = "box",
+                readOnly = true
+            },
+            {
+                title = "Notify",
+                description = "Envia uma notificacao pelo adapter ativo.",
+                icon = "bell",
+                onSelect = function()
+                    notify("pr_bridge", "Notificacao enviada via pr_lib.notifications.Notify", "success")
+                    bridgeDebug("success", "[pr_scriptTest] Opcao Notify executada.")
+                    returnToMainMenu()
+                end
+            },
+            {
+                title = "Progress",
+                description = "Executa um progressbar pelo adapter ativo.",
+                icon = "spinner",
+                onSelect = runProgressExample
+            },
+            {
+                title = "Vehicle Properties",
+                description = "Le e reaplica props via pr_lib.fivem.",
+                icon = "car",
+                onSelect = runVehiclePropertiesExample
+            },
+            {
+                title = "Net / Cache / State",
+                description = "Testa netId, cache e metadata statebag pequena.",
+                icon = "network-wired",
+                onSelect = runVehicleNetCacheExample
+            },
+            {
+                title = "Asset Viewer",
+                description = "Visualiza exemplos de blips, cores, markers, peds e veiculos.",
+                icon = "map-location-dot",
+                onSelect = openAssetViewerMenu
+            },
+            {
+                title = "Streaming / Objects",
+                description = "Carrega model e busca objetos/veiculos proximos sem pool global.",
+                icon = "cube",
+                onSelect = runStreamingObjectsExample
+            },
+            {
+                title = "Callback / Tuning",
+                description = "Testa callback await e snapshot/restore de tuning.",
+                icon = "sliders",
+                onSelect = runCallbackTuningExample
+            },
+            {
+                title = "Buttons Simple",
+                description = "Mostra instructional buttons sem clique de mouse.",
+                icon = "keyboard",
+                onSelect = function()
+                    runInstructionalButtonsExample(false)
+                end
+            },
+            {
+                title = "Buttons Clickable",
+                description = "Mostra instructional buttons com clique de mouse.",
+                icon = "mouse-pointer-click",
+                onSelect = function()
+                    runInstructionalButtonsExample(true)
+                end
+            },
+            {
+                title = "DrawText",
+                description = "Mostra wrapper de DrawText baseado no qbx_core.",
+                icon = "message-square",
+                onSelect = runDrawTextExample
+            },
+            {
+                title = "DevLaser",
+                description = "Inspeciona entities com laser, drawText3d, buttons e gizmo.",
+                icon = "scan-line",
+                onSelect = runDevLaserExample
+            },
+            {
+                title = "DevTools Vehicle",
+                description = "Cria posicionamentos de veiculos com freecam do bridge.",
+                icon = "truck",
+                onSelect = function()
+                    runDevToolsPlacementExample("vehicle")
+                end
+            },
+            {
+                title = "DevTools Ped",
+                description = "Cria posicionamento de ped/npc com preview fantasma.",
+                icon = "user-round-plus",
+                onSelect = function()
+                    runDevToolsPlacementExample("ped")
+                end
+            },
+            {
+                title = "DevTools Object",
+                description = "Cria posicionamento de props/entities com preview fantasma.",
+                icon = "package-plus",
+                onSelect = function()
+                    runDevToolsPlacementExample("object")
+                end
+            },
+            {
+                title = "DevTools Polyzone",
+                description = "Desenha uma polyzone 3D e envia pontos no F8.",
+                icon = "pentagon",
+                onSelect = runDevToolsPolyzoneExample
+            },
+            {
+                title = "DevTools Sphere",
+                description = "Cria uma sphere zone com centro e raio visual.",
+                icon = "circle-dot",
+                onSelect = runDevToolsSphereZoneExample
+            },
+            {
+                title = "Gizmo Editor",
+                description = "Testa camera, gizmo, TAB precision e preview.",
+                icon = "move-3d",
+                onSelect = runGizmoEditorExample
+            },
+            {
+                title = "Servidor",
+                description = "Pede um resumo ao server usando o mesmo pr_lib.",
+                icon = "server",
+                onSelect = function()
+                    bridgeDebug("info", "[pr_scriptTest] Solicitando status server-side.")
+                    TriggerServerEvent("pr_scriptTest:server:statusRequest")
+                end
+            },
+            {
+                title = "Banco de Dados",
+                description = "Executa consultas server-side usando pr_lib.db.",
+                icon = "database",
+                onSelect = function()
+                    bridgeDebug("info", "[pr_scriptTest] Solicitando consulta DB server-side.")
+                    TriggerServerEvent("pr_scriptTest:server:dbRequest")
+                end
+            },
+            {
+                title = "Atualizar Cache",
+                description = "Limpa cache local e reabre o menu.",
+                icon = "rotate",
+                onSelect = function()
+                    refreshCache()
+                    returnToMainMenu(100)
+                end
+            }
+        }
+    })
+
+    pr_lib.menus.ShowContext(MENU_ID)
+end
+
+RegisterCommand("prtest", function()
+    if not bridgeReady() then return end
+
+    bridgeDebug("info", "[pr_scriptTest] Comando /prtest executado.")
+    openMainMenu()
+end, false)
+
+RegisterNetEvent("pr_scriptTest:client:serverStatus", function(data)
+    data = data or {}
+
+    bridgeDebug("info", ("[pr_scriptTest] Resultado Server Status: %s"):format(data.message or "N/A"))
+    notify("Server Status", data.message or "Resposta recebida.", "inform")
+    returnToMainMenu()
+end)
+
+RegisterNetEvent("pr_scriptTest:client:dbResult", function(data)
+    data = data or {}
+
+    bridgeDebug(data.type == "error" and "error" or "info", ("[pr_scriptTest] Resultado DB: %s"):format(data.message or "N/A"))
+    notify(data.title or "Banco de Dados", data.message or "Resposta recebida.", data.type or "inform")
+    returnToMainMenu()
+end)
+
+RegisterNetEvent("pr_scriptTest:client:vehiclePropertiesResult", function(data)
+    data = data or {}
+
+    bridgeDebug(data.type == "error" and "error" or "info", ("[pr_scriptTest] Resultado Vehicle Properties: %s"):format(data.message or "N/A"))
+    notify(data.title or "Vehicle Properties", data.message or "Resposta recebida.", data.type or "inform")
+    returnToMainMenu()
+end)
+
+RegisterNetEvent("pr_scriptTest:client:netCacheResult", function(data)
+    data = data or {}
+
+    bridgeDebug(data.type == "error" and "error" or "info", ("[pr_scriptTest] Resultado Net/Cache/State: %s"):format(data.message or "N/A"))
+    notify(data.title or "Net / Cache / State", data.message or "Resposta recebida.", data.type or "inform")
+    returnToMainMenu()
+end)
+
+CreateThread(function()
+    Wait(1500)
+    if bridgeReady() then
+        bridgeDebug("info", "[pr_scriptTest] Use /prtest para abrir o menu de exemplo.")
+    end
+end)
