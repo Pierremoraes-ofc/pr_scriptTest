@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Perfil NUI - Tradutor</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap');
+        
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+            user-select: none;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: transparent;
+            overflow: hidden;
+        }
+
+        /* Container Principal com Efeito de Vidro (Glassmorphism) */
+        .card {
+            width: 420px;
+            padding: 35px;
+            background: rgba(15, 15, 27, 0.85);
+            backdrop-filter: blur(20px) saturate(180%);
+            -webkit-backdrop-filter: blur(20px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 24px;
+            color: #ffffff;
+            box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(99, 102, 241, 0.15);
+            transform: scale(0.8);
+            opacity: 0;
+            display: none;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .card.active {
+            display: block;
+            transform: scale(1);
+            opacity: 1;
+        }
+
+        /* Título */
+        .card-header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .card-header h2 {
+            font-size: 26px;
+            font-weight: 800;
+            background: linear-gradient(135deg, #6366f1, #a855f7);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 5px 15px rgba(99, 102, 241, 0.2);
+        }
+
+        /* Linhas de Informações */
+        .info-group {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-bottom: 25px;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px 20px;
+            background: rgba(255, 255, 255, 0.02);
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.04);
+            transition: all 0.3s ease;
+        }
+
+        .info-row:hover {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(99, 102, 241, 0.25);
+            transform: translateX(4px);
+        }
+
+        .info-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.5);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .info-value {
+            font-size: 15px;
+            font-weight: 600;
+            color: #ffffff;
+        }
+
+        /* Rodapé com Boas-vindas */
+        .welcome-text {
+            text-align: center;
+            font-size: 14px;
+            color: #a855f7;
+            font-style: italic;
+            padding: 15px 10px 0 10px;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            line-height: 1.4;
+        }
+
+        /* Botão Fechar */
+        .close-btn {
+            display: block;
+            width: 100%;
+            padding: 14px;
+            margin-top: 25px;
+            background: linear-gradient(135deg, #6366f1, #4f46e5);
+            border: none;
+            border-radius: 14px;
+            color: #ffffff;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(99, 102, 241, 0.25);
+            transition: all 0.3s ease;
+        }
+
+        .close-btn:hover {
+            background: linear-gradient(135deg, #4f46e5, #4338ca);
+            box-shadow: 0 8px 25px rgba(99, 102, 241, 0.45);
+            transform: translateY(-2px);
+        }
+
+        .close-btn:active {
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="card" id="card">
+        <div class="card-header">
+            <h2 id="ui-title">Perfil do Cidadão</h2>
+        </div>
+        
+        <div class="info-group">
+            <div class="info-row">
+                <span class="info-label" id="ui-name-label">Nome</span>
+                <span class="info-value" id="val-first-name">Bruno</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label" id="ui-lastname-label">Sobrenome</span>
+                <span class="info-value" id="val-last-name">Silva</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label" id="ui-age-label">Idade</span>
+                <span class="info-value" id="val-age">25</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label" id="ui-nationality-label">Nacionalidade</span>
+                <span class="info-value" id="val-nationality">Brasileira</span>
+            </div>
+        </div>
+
+        <div class="welcome-text" id="ui-welcome">
+            seja bem vindo(a) a cidade teste!
+        </div>
+
+        <button class="close-btn" id="ui-close-btn" onclick="closeUI()">Fechar</button>
+    </div>
+
+    <script>
+        // Ouvinte de mensagens enviadas do script Lua
+        window.addEventListener('message', function(event) {
+            let item = event.data;
+
+            if (item.action === "openUI") {
+                // 1. Aplicar os textos traduzidos (Labels enviadas do Lua)
+                document.getElementById('ui-title').innerText = item.labels.title;
+                document.getElementById('ui-name-label').innerText = item.labels.nameLabel;
+                document.getElementById('ui-lastname-label').innerText = item.labels.lastNameLabel;
+                document.getElementById('ui-age-label').innerText = item.labels.ageLabel;
+                document.getElementById('ui-nationality-label').innerText = item.labels.nationalityLabel;
+                document.getElementById('ui-welcome').innerText = item.labels.welcomeMessage;
+                document.getElementById('ui-close-btn').innerText = item.labels.closeBtnLabel || "Fechar";
+
+                // 2. Aplicar os valores reais do player (que não são traduzidos por segurança/estilo)
+                document.getElementById('val-first-name').innerText = item.player.firstName;
+                document.getElementById('val-last-name').innerText = item.player.lastName;
+                document.getElementById('val-age').innerText = item.player.age;
+                document.getElementById('val-nationality').innerText = item.player.nationality;
+
+                // 3. Exibir o painel aplicando a animação
+                const card = document.getElementById('card');
+                card.style.display = 'block';
+                setTimeout(() => {
+                    card.classList.add('active');
+                }, 10);
+            }
+        });
+
+        // Notifica o Lua para remover o foco e fechar a NUI
+        function closeUI() {
+            const card = document.getElementById('card');
+            card.classList.remove('active');
+            
+            setTimeout(() => {
+                card.style.display = 'none';
+                // Envia callback para o cliente Lua remover o foco da tela
+                fetch(`https://${GetParentResourceName()}/closeNui`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json; charset=UTF-8'
+                    },
+                    body: JSON.stringify({})
+                }).catch(err => console.log('Erro ao fechar NUI:', err));
+            }, 300);
+        }
+
+        // Permitir fechar com a tecla ESC
+        document.addEventListener('keydown', function(event) {
+            if (event.key === "Escape") {
+                closeUI();
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+{
+  "error": {
+    "lib_not_loaded": "[pr_scriptTest] pr_lib não foi carregado. Verifique se @pr_bridge/init.lua está no fxmanifest.",
+    "db_unavailable": "Ponte DB indisponível em teste.",
+    "no_db_bridge": "Nenhuma ponte de banco de dados ativa.",
+    "invalid_props": "Dados inválidos para aplicar adereços.",
+    "props_fail": "O servidor não pôde aplicar props.",
+    "manifest_lib_missing": "[pr_scriptTest:manifest-server] pr_lib ausente em serverCheck.",
+    "manifest_db_missing": "[pr_scriptTest:manifest-server] Ponte de banco de dados indisponível no manifesto."
+  },
+  "info": {
+    "player_name": "Carregando o nome do jogador no servidor. fonte=%{fonte}",
+    "generating_status": "Gerando status no lado do servidor. fonte=%{fonte}",
+    "status_format": "Jogador: %{nome} | Trabalho: %{trabalho} | Dinheiro: %{dinheiro} | Identificador: %{identificador}",
+    "db_format": "Motorista: %{motorista} | Jogadores: %{jogadores} | Exemplo: %{nome} (%{cidadão})",
+    "db_example": "Exemplo de banco de dados: %{message}",
+    "applying_props": "O servidor recebeu Propriedades do Veículo. fonte=%{fonte} netId=%{netId} props=%{type}",
+    "props_resolved": "Servidor de propriedades do veículo. veículo=%{veículo} resolvidoNetId=%{resolvedNetId} proprietário=%{proprietário} sucesso=%{sucesso}",
+    "net_cache_received": "O servidor recebeu Net/Cache/Estado. fonte=%{fonte} netId=%{netId} placa=%{placa}",
+    "net_cache_resolved": "Servidor de rede/cache/estado. resolveNetId=%{resolvedNetId} proprietário=%{proprietário} válido=%{valid} cache=%{cache} stateMeta=%{stateMeta}",
+    "net_cache_format": "NetId do servidor: %{netId} | Proprietário: %{proprietário} | Cache: %{cache} | StateMeta: %{stateMeta}",
+    "manifest_generating": "[pr_scriptTest:manifest-server] Gerando serverCheck. fonte=%{fonte}",
+    "manifest_command_not_found": "[pr_scriptTest:manifest-server] libRef.addCommand indisponível.",
+    
+    "notify_client": "Notificar cliente: %{title} | %{descrição} | %{tipo}",
+    "returning_menu": "[pr_scriptTest] Retornando ao menu principal.",
+    "loading_player_data": "[pr_scriptTest] Carregando dados do jogador no cliente.",
+    "clearing_cache": "[pr_scriptTest] Limpando cache local de jogador, dinheiro e itens.",
+    "opening_details": "[pr_scriptTest] Abrindo o submenu de detalhes do jogador.",
+    "progressbar_unavailable": "[pr_scriptTest] Barra de progresso indisponível no adaptador ativo."
+  },
+  "success": {
+    "status_ready": "[pr_scriptTest] Status do servidor pronto: %{message}",
+    "props_applied": "Adereços aplicados ao servidor | IdNet: %{IdNet} | Proprietário: %{proprietário} | cache+estado meta OK",
+    "manifest_check_ok": "[pr_scriptTest:manifest-server] Verificação do servidor OK: %{name} | %{trabalho} | %{dinheiro}",
+    "manifest_check_client_format": "OK: %{nome} | %{trabalho} | $%{dinheiro}",
+    "manifest_callback_run": "[pr_scriptTest:manifest-server] Execução de retorno de chamada. fonte=%{src} ação=%{ação}"
+  },
+  "notify": {
+    "summary_title": "pr_scriptTest",
+    "summary_desc": "Resumo enviado pelo servidor.",
+    "db_title": "Banco de dados",
+    "vehicle_title": "Propriedades do Veículo",
+    "net_cache_title": "Rede/Cache/Estado",
+    "manifest_db_title": "Banco de Dados de Manifesto",
+    "manifest_vehicle_title": "Veículo Manifesto",
+    "manifest_net_cache_title": "Manifesto Rede/Cache",
+    
+    "no_progressbar": "Nenhuma barra de progresso detectada."
+  },
+  "command": {
+    "player_only": "[pr_scriptTest] Este comando deve ser usado por um jogador."
+  }
+}

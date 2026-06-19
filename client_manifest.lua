@@ -1,3 +1,5 @@
+local lang = pr_lib.locale()
+
 local MENU_ID = "pr_scriptTest:manifest"
 local ASSET_VIEWER_ID = "pr_scriptTest:manifest:assetViewer"
 local openManifestMenu
@@ -79,10 +81,10 @@ end
 
 local function runManifestVehiclePropertiesExample(libRef)
     if not libRef.fivem or not libRef.fivem.getVehicleProperties or not libRef.fivem.setVehicleProperties then
-        bridgeDebug(libRef, "error", "[pr_scriptTest:manifest] Modulo vehicleProperties indisponivel.")
+        bridgeDebug(libRef, "error", lang("error.invalid_props"))
         libRef.notifications.Notify({
-            title = "Manifest Vehicle",
-            description = "Modulo pr_lib.fivem indisponivel.",
+            title = lang("notify.manifest_vehicle_title"),
+            description = lang("error.invalid_props"),
             type = "error"
         })
         returnToManifestMenu(libRef)
@@ -91,10 +93,10 @@ local function runManifestVehiclePropertiesExample(libRef)
 
     local vehicle = getCurrentVehicle()
     if not vehicle then
-        bridgeDebug(libRef, "warn", "[pr_scriptTest:manifest] Vehicle Properties sem veiculo atual.")
+        bridgeDebug(libRef, "warn", lang("error.invalid_props"))
         libRef.notifications.Notify({
-            title = "Manifest Vehicle",
-            description = "Entre em um veiculo para testar.",
+            title = lang("notify.manifest_vehicle_title"),
+            description = lang("error.invalid_props"),
             type = "error"
         })
         returnToManifestMenu(libRef)
@@ -103,17 +105,17 @@ local function runManifestVehiclePropertiesExample(libRef)
 
     local props = libRef.fivem.getVehicleProperties(vehicle)
     if not props then
-        bridgeDebug(libRef, "error", "[pr_scriptTest:manifest] Falha ao ler propriedades do veiculo.")
+        bridgeDebug(libRef, "error", lang("error.invalid_props"))
         libRef.notifications.Notify({
-            title = "Manifest Vehicle",
-            description = "Nao foi possivel ler as propriedades.",
+            title = lang("notify.manifest_vehicle_title"),
+            description = lang("error.invalid_props"),
             type = "error"
         })
         returnToManifestMenu(libRef)
         return
     end
 
-    bridgeDebug(libRef, "info", ("[pr_scriptTest:manifest] Props carregadas. entity=%s plate=%s fuel=%s"):format(vehicle, props.plate or "N/A", props.fuelLevel or "N/A"))
+    bridgeDebug(libRef, "info", lang("info.props_resolved", { vehicle = vehicle, resolvedNetId = "N/A", owner = "N/A", success = "true" }))
 
     libRef.fivem.setVehicleProperties(vehicle, props, false)
 
@@ -452,8 +454,8 @@ local function runManifestStreamingObjectsExample(libRef)
         local vehiclePreview
 
         if libRef.fivem.streaming.createObject then
-            objectPreview = libRef.fivem.streaming.createObject("prop_barrel_02a", GetOffsetFromEntityInWorldCoords(PlayerPedId(), -1.5, 3.0, 0.0), {
-                alpha = 150,
+            objectPreview = libRef.fivem.streaming.createObject("Wizating_Dyno_Body2WheelPlatform", GetOffsetFromEntityInWorldCoords(PlayerPedId(), -1.5, 3.0, 0.0), {
+                alpha = 255,
                 collision = false,
                 freeze = true,
                 invincible = true,
@@ -463,7 +465,7 @@ local function runManifestStreamingObjectsExample(libRef)
 
         if libRef.fivem.streaming.createPed then
             pedPreview = libRef.fivem.streaming.createPed("a_m_m_business_01", GetOffsetFromEntityInWorldCoords(PlayerPedId(), 0.0, 3.0, 0.0), heading, {
-                alpha = 150,
+                alpha = 255,
                 collision = false,
                 freeze = true,
                 invincible = true,
@@ -473,7 +475,7 @@ local function runManifestStreamingObjectsExample(libRef)
 
         if libRef.fivem.streaming.createVehicle then
             vehiclePreview = libRef.fivem.streaming.createVehicle("pounder", GetOffsetFromEntityInWorldCoords(PlayerPedId(), 2.5, 5.5, 0.0), heading, {
-                alpha = 150,
+                alpha = 255,
                 collision = false,
                 freeze = true,
                 invincible = true,
@@ -518,6 +520,343 @@ local function runManifestStreamingObjectsExample(libRef)
             title = "Manifest Objects",
             description = ("Model: %s | NoPool O/V: %s/%s | Pool P/O/V/N/P: %s/%s/%s/%s/%s"):format(loaded and "OK" or "FAIL", #nearObjects, #nearVehicles, #poolPeds, #poolObjects, #poolVehicles, #poolNetObjects, #poolPickups),
             type = loaded and "success" or "error"
+        })
+        returnToManifestMenu(libRef)
+    end)
+end
+
+local function runManifestStreamingInteractionExample(libRef)
+    if not libRef.fivem or not libRef.fivem.streaming or not libRef.fivem.streaming.playInteraction then
+        bridgeDebug(libRef, "error", "[pr_scriptTest:manifest] playInteraction indisponivel no streaming.")
+        libRef.notifications.Notify({
+            title = "Manifest Interaction",
+            description = "Funcao playInteraction indisponivel.",
+            type = "error"
+        })
+        returnToManifestMenu(libRef)
+        return
+    end
+
+    CreateThread(function()
+        local streaming = libRef.fivem.streaming
+        local ped = PlayerPedId()
+        local heading = GetEntityHeading(ped)
+        local vehiclePreview
+        local pedPreview
+        local objectPreview
+        local results = {}
+        local allOk = true
+
+        libRef.notifications.Notify({
+            title = "Manifest Interaction",
+            description = "Criando entidades de teste...",
+            type = "inform"
+        })
+
+        vehiclePreview = streaming.createVehicle("sultan", GetOffsetFromEntityInWorldCoords(ped, 2.2, 5.0, 0.0), heading, {
+            freeze = true,
+            invincible = true,
+            collision = true,
+            placeProperly = true,
+            modelTimeout = 2500,
+        })
+
+        pedPreview = streaming.createPed("a_m_m_business_01", GetOffsetFromEntityInWorldCoords(ped, -1.2, 3.2, 0.0), heading + 180.0, {
+            freeze = true,
+            invincible = true,
+            blockingEvents = true,
+            placeProperly = true,
+            modelTimeout = 2500,
+        })
+
+        objectPreview = streaming.createObject("prop_toolchest_05", GetOffsetFromEntityInWorldCoords(ped, 1.4, 2.7, 0.0), {
+            freeze = true,
+            collision = true,
+            placeProperly = true,
+            modelTimeout = 2500,
+        })
+
+        Wait(500)
+
+        if vehiclePreview then
+            local ok, result = streaming.playInteraction({
+                target = vehiclePreview,
+                type = "vehicle",
+                anim = {
+                    dict = "mini@repair",
+                    clip = "fixing_a_ped",
+                    duration = 3500,
+                    flags = 1,
+                },
+                position = {
+                    anchor = "hood",
+                    distance = 0.0,
+                    moveTo = true,
+                    ground = true,
+                    arriveDistance = 0.0,
+                    maxDistance = 2.0,
+                    timeout = 5000,
+                },
+                vehicleOptions = {
+                    door = 4,
+                    openDoor = true,
+                    closeDoor = true,
+                    waitAfterOpen = 500,
+                },
+            })
+
+            results[#results + 1] = ("vehicle=%s"):format(ok and "OK" or tostring(result))
+            if not ok then allOk = false end
+            Wait(500)
+        else
+            results[#results + 1] = "vehicle=spawn_fail"
+            allOk = false
+        end
+
+        if pedPreview then
+            local ok, result = streaming.playInteraction({
+                target = pedPreview,
+                type = "ped",
+                anim = {
+                    dict = "amb@world_human_clipboard@male@idle_a",
+                    clip = "idle_c",
+                    duration = 2500,
+                    flags = 49,
+                },
+                position = {
+                    distance = 1.0,
+                    moveTo = true,
+                    faceTarget = true,
+                    ground = true,
+                    arriveDistance = 0.85,
+                    maxDistance = 1.75,
+                    timeout = 3500,
+                },
+            })
+
+            results[#results + 1] = ("ped=%s"):format(ok and "OK" or tostring(result))
+            if not ok then allOk = false end
+            Wait(500)
+        else
+            results[#results + 1] = "ped=spawn_fail"
+            allOk = false
+        end
+
+        if objectPreview then
+            local ok, result = streaming.playInteraction({
+                target = objectPreview,
+                type = "object",
+                anim = {
+                    dict = "missheistdockssetup1clipboard@base",
+                    clip = "base",
+                    duration = 2500,
+                    flags = 49,
+                },
+                position = {
+                    offset = vector3(0.0, -0.85, 0.0),
+                    moveTo = true,
+                    faceTarget = true,
+                    timeout = 3500,
+                },
+            })
+
+            results[#results + 1] = ("object=%s"):format(ok and "OK" or tostring(result))
+            if not ok then allOk = false end
+        else
+            results[#results + 1] = "object=spawn_fail"
+            allOk = false
+        end
+
+        if streaming.deleteEntity then
+            streaming.deleteEntity(vehiclePreview)
+            streaming.deleteEntity(pedPreview)
+            streaming.deleteEntity(objectPreview)
+        end
+
+        local message = table.concat(results, " | ")
+        bridgeDebug(libRef, allOk and "success" or "warn", ("[pr_scriptTest:manifest] Streaming Interaction: %s"):format(message))
+        libRef.notifications.Notify({
+            title = "Manifest Interaction",
+            description = message,
+            type = allOk and "success" or "error"
+        })
+        returnToManifestMenu(libRef)
+    end)
+end
+
+local function runManifestStreamingInteractionSingleExample(libRef, kind)
+    if not libRef.fivem or not libRef.fivem.streaming or not libRef.fivem.streaming.playInteraction then
+        bridgeDebug(libRef, "error", "[pr_scriptTest:manifest] playInteraction indisponivel no streaming.")
+        libRef.notifications.Notify({
+            title = "Manifest Interaction",
+            description = "Funcao playInteraction indisponivel.",
+            type = "error"
+        })
+        returnToManifestMenu(libRef)
+        return
+    end
+
+    CreateThread(function()
+        local streaming = libRef.fivem.streaming
+        local ped = PlayerPedId()
+        local heading = GetEntityHeading(ped)
+        local target
+        local data
+        local label
+
+        if kind == "vehicle" then
+            label = "Vehicle"
+            target = streaming.createVehicle("sultan", GetOffsetFromEntityInWorldCoords(ped, 2.2, 5.0, 0.0), heading, {
+                freeze = true,
+                invincible = true,
+                collision = true,
+                placeProperly = true,
+                modelTimeout = 2500,
+            })
+
+            data = {
+                target = target,
+                type = "vehicle",
+                anim = {
+                    dict = "mini@repair",
+                    clip = "fixing_a_ped",
+                    duration = 5500,
+                    flags = 1,
+                },
+                position = {
+                    anchor = "hood",
+                    distance = 0.85,
+                    moveTo = true,
+                    ground = true,
+                    arriveDistance = 0.85,
+                    maxDistance = 2.0,
+                    timeout = 5500,
+                },
+                vehicleOptions = {
+                    door = 4,
+                    openDoor = true,
+                    closeDoor = true,
+                    waitAfterOpen = 800,
+                },
+            }
+        elseif kind == "ped" then
+            label = "Ped"
+            target = streaming.createPed("a_m_m_business_01", GetOffsetFromEntityInWorldCoords(ped, -1.2, 3.2, 0.0), heading + 180.0, {
+                freeze = true,
+                invincible = true,
+                blockingEvents = true,
+                placeProperly = true,
+                modelTimeout = 2500,
+            })
+
+            data = {
+                target = target,
+                type = "ped",
+                anim = {
+                    dict = "amb@world_human_clipboard@male@idle_a",
+                    clip = "idle_c",
+                    duration = 3000,
+                    flags = 49,
+                },
+                position = {
+                    distance = 1.0,
+                    moveTo = true,
+                    faceTarget = true,
+                    ground = true,
+                    arriveDistance = 0.85,
+                    maxDistance = 1.75,
+                    timeout = 4000,
+                },
+            }
+        else
+            label = "Object"
+            target = streaming.createObject("prop_toolchest_05", GetOffsetFromEntityInWorldCoords(ped, 1.4, 2.7, 0.0), {
+                freeze = true,
+                collision = true,
+                placeProperly = true,
+                modelTimeout = 2500,
+            })
+
+            data = {
+                target = target,
+                type = "object",
+                anim = {
+                    dict = "missheistdockssetup1clipboard@base",
+                    clip = "base",
+                    duration = 2500,
+                    flags = 49,
+                },
+                position = {
+                    offset = vector3(0.0, -0.85, 0.0),
+                    moveTo = true,
+                    faceTarget = true,
+                    ground = true,
+                    arriveDistance = 0.75,
+                    maxDistance = 1.5,
+                    timeout = 3500,
+                },
+            }
+        end
+
+        if not target then
+            libRef.notifications.Notify({
+                title = ("Manifest %s"):format(label),
+                description = "Falha ao criar entidade de teste.",
+                type = "error"
+            })
+            returnToManifestMenu(libRef)
+            return
+        end
+
+        Wait(500)
+
+        local ok, result = streaming.playInteraction(data)
+        local message = ok and ("OK duration=%sms"):format(data.anim.duration) or tostring(result)
+
+        if streaming.deleteEntity then
+            streaming.deleteEntity(target)
+        end
+
+        bridgeDebug(libRef, ok and "success" or "warn", ("[pr_scriptTest:manifest] Streaming Interaction %s: %s"):format(label, message))
+        libRef.notifications.Notify({
+            title = ("Manifest %s"):format(label),
+            description = message,
+            type = ok and "success" or "error"
+        })
+        returnToManifestMenu(libRef)
+    end)
+end
+
+local function runManifestStreamingSimpleAnimExample(libRef)
+    if not libRef.fivem or not libRef.fivem.streaming or not libRef.fivem.streaming.playAnim then
+        bridgeDebug(libRef, "error", "[pr_scriptTest:manifest] playAnim indisponivel no streaming.")
+        libRef.notifications.Notify({
+            title = "Manifest Simple Anim",
+            description = "Funcao playAnim indisponivel.",
+            type = "error"
+        })
+        returnToManifestMenu(libRef)
+        return
+    end
+
+    CreateThread(function()
+        local duration = 3000
+        local ok, result = libRef.fivem.streaming.playAnim({
+            anim = {
+                dict = "amb@world_human_clipboard@male@idle_a",
+                clip = "idle_c",
+                duration = duration,
+                flags = 49,
+                clearTasks = true,
+            },
+        })
+
+        local message = ok and ("TaskPlayAnim OK duration=%sms"):format(duration) or tostring(result)
+        bridgeDebug(libRef, ok and "success" or "warn", ("[pr_scriptTest:manifest] Simple Anim: %s"):format(message))
+        libRef.notifications.Notify({
+            title = "Manifest Simple Anim",
+            description = message,
+            type = ok and "success" or "error"
         })
         returnToManifestMenu(libRef)
     end)
@@ -744,7 +1083,7 @@ local function runManifestDevToolsPlacementExample(libRef, kind)
     local setups = {
         vehicle = { method = "placeVehicle", model = "pounder", maxSlots = 0, title = "Manifest DevTools Vehicle" },
         ped = { method = "placePed", model = "a_m_m_business_01", maxSlots = 0, title = "Manifest DevTools Ped" },
-        object = { method = "placeObject", model = "prop_barrel_02a", maxSlots = 0, title = "Manifest DevTools Object" },
+        object = { method = "placeObject", model = "Wizating_Dyno_Body2WheelPlatform", maxSlots = 0, title = "Manifest DevTools Object" },
     }
     local setup = setups[kind]
 
@@ -1183,6 +1522,46 @@ openManifestMenu = function(libRef)
                 end
             },
             {
+                title = "Streaming interaction manifest",
+                description = "Testa interacao animada com veiculo, ped e objeto.",
+                icon = "person-digging",
+                onSelect = function()
+                    runManifestStreamingInteractionExample(libRef)
+                end
+            },
+            {
+                title = "Interaction vehicle manifest",
+                description = "Testa apenas veiculo: capo, porta e animacao de reparo.",
+                icon = "car",
+                onSelect = function()
+                    runManifestStreamingInteractionSingleExample(libRef, "vehicle")
+                end
+            },
+            {
+                title = "Interaction ped manifest",
+                description = "Testa apenas ped: distancia, heading e animacao.",
+                icon = "user-round",
+                onSelect = function()
+                    runManifestStreamingInteractionSingleExample(libRef, "ped")
+                end
+            },
+            {
+                title = "Interaction object manifest",
+                description = "Testa apenas objeto: offset, heading e animacao.",
+                icon = "package",
+                onSelect = function()
+                    runManifestStreamingInteractionSingleExample(libRef, "object")
+                end
+            },
+            {
+                title = "Simple anim manifest",
+                description = "Testa TaskPlayAnim simples com requestAnimDict.",
+                icon = "person-walking",
+                onSelect = function()
+                    runManifestStreamingSimpleAnimExample(libRef)
+                end
+            },
+            {
                 title = "Callback tuning manifest",
                 description = "Testa callback await e snapshot/restore de tuning.",
                 icon = "sliders",
@@ -1276,7 +1655,7 @@ openManifestMenu = function(libRef)
     libRef.menus.ShowContext(MENU_ID)
 end
 
-RegisterCommand("prtestmanifest", function()
+local function openPrTestManifestCommand()
     local libRef, source = printManifestState("command")
 
     if not libRef then
@@ -1290,7 +1669,22 @@ RegisterCommand("prtestmanifest", function()
     end
 
     openManifestMenu(libRef)
-end, false)
+end
+
+local manifestLib = getManifestLib()
+if manifestLib and manifestLib.addCommand then
+    manifestLib.addCommand("prtestmanifest", {
+        help = "Abre o menu manifest do pr_scriptTest",
+    }, function()
+        openPrTestManifestCommand()
+    end)
+else
+    bridgeDebug(manifestLib, "warn", "[pr_scriptTest:manifest] pr_lib.addCommand indisponivel para registrar /prtestmanifest.")
+end
+
+RegisterNetEvent("pr_scriptTest:manifest:openMenu", function()
+    openPrTestManifestCommand()
+end)
 
 RegisterNetEvent("pr_scriptTest:manifest:serverResult", function(message)
     local libRef = getManifestLib()

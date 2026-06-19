@@ -19,3 +19,5 @@ ensure pr_scriptTest
 ```
 
 O menu usa apenas `@pr_bridge/init.lua` no manifest e chama `pr_lib` para notify, menus, cache, framework, inventario e progressbar.
+
+

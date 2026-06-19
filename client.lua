@@ -15,10 +15,16 @@ local function bridgeDebug(level, ...)
     end
 end
 
+local lang
+
 local function bridgeReady()
-    if pr_lib then return true end
+    if pr_lib then
+        if not lang then lang = pr_lib.locale() end
+        return true
+    end
     if _G and _G.pr_lib then
         pr_lib = _G.pr_lib
+        lang = pr_lib.locale()
         return true
     end
 
@@ -28,6 +34,7 @@ local function bridgeReady()
 
     if ok and exportedLib then
         pr_lib = exportedLib
+        lang = pr_lib.locale()
         if _G then
             _G.pr_lib = exportedLib
             _G.pr_scriptTestExportFallbackUsed = true
@@ -42,7 +49,7 @@ end
 local function notify(title, description, notifyType)
     if not bridgeReady() then return end
 
-    bridgeDebug("info", ("[pr_scriptTest] Notify client: %s | %s | %s"):format(title or "N/A", description or "N/A", notifyType or "inform"))
+    bridgeDebug("info", lang("info.notify_client", { title = title or "N/A", description = description or "N/A", type = notifyType or "inform" }))
 
     pr_lib.notifications.Notify({
         title = title,
@@ -55,7 +62,7 @@ end
 local function returnToMainMenu(delay)
     SetTimeout(delay or 250, function()
         if bridgeReady() and openMainMenu then
-            bridgeDebug("info", "[pr_scriptTest] Retornando ao menu /prtest.")
+            bridgeDebug("info", lang("info.returning_menu"))
             openMainMenu()
         end
     end)
@@ -103,7 +110,7 @@ end
 local function getPlayerStatus()
     if not bridgeReady() then return {} end
 
-    bridgeDebug("info", "[pr_scriptTest] Carregando dados do player no client.")
+    bridgeDebug("info", lang("info.loading_player_data"))
 
     local player = pr_lib.cache.GetPlayer(1000) or {}
     local job = safeCall(function()
@@ -133,14 +140,14 @@ local function formatPlayerName(player)
 end
 
 local function refreshCache()
-    bridgeDebug("info", "[pr_scriptTest] Limpando cache local de player, dinheiro e itens.")
+    bridgeDebug("info", lang("info.clearing_cache"))
     pr_lib.cache.InvalidatePlayer()
     pr_lib.cache.clearPrefix("money:")
     pr_lib.cache.clearPrefix("item:")
 end
 
 local function openDetailsMenu()
-    bridgeDebug("info", "[pr_scriptTest] Abrindo submenu de detalhes do player.")
+    bridgeDebug("info", lang("info.opening_details"))
 
     local status = getPlayerStatus()
     local playerName = formatPlayerName(status.player)
@@ -183,13 +190,13 @@ end
 
 local function runProgressExample()
     if not pr_lib.progress or not pr_lib.progress.doProgressbar then
-        bridgeDebug("warn", "[pr_scriptTest] Progressbar indisponivel no adapter ativo.")
-        notify("Progress", "Nenhum progressbar detectado.", "error")
+        bridgeDebug("warn", lang("info.progressbar_unavailable"))
+        notify("Progress", lang("notify.no_progressbar"), "error")
         returnToMainMenu()
         return
     end
 
-    bridgeDebug("info", "[pr_scriptTest] Iniciando progressbar de teste.")
+    bridgeDebug("info", lang("info.progressbar_unavailable"))
 
     local success = pr_lib.progress.doProgressbar(2500, "Testando pr_bridge", {
         "amb@world_human_clipboard@male@idle_a",
@@ -623,6 +630,311 @@ local function runStreamingObjectsExample()
             #poolPickups
         ), loaded and "success" or "error")
         returnToMainMenu()
+    end)
+end
+
+local function runStreamingInteractionExample()
+    if not pr_lib.fivem or not pr_lib.fivem.streaming or not pr_lib.fivem.streaming.playInteraction then
+        bridgeDebug("error", "[pr_scriptTest] playInteraction indisponivel no streaming.")
+        notify("Streaming Interaction", "Funcao playInteraction indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        local streaming = pr_lib.fivem.streaming
+        local ped = PlayerPedId()
+        local heading = GetEntityHeading(ped)
+        local vehiclePreview
+        local pedPreview
+        local objectPreview
+        local results = {}
+        local allOk = true
+
+        notify("Streaming Interaction", "Criando entidades de teste...", "inform")
+
+        vehiclePreview = streaming.createVehicle("sultan", GetOffsetFromEntityInWorldCoords(ped, 2.2, 5.0, 0.0), heading, {
+            freeze = true,
+            invincible = true,
+            collision = true,
+            placeProperly = true,
+            modelTimeout = 2500,
+        })
+
+        pedPreview = streaming.createPed("a_m_m_business_01", GetOffsetFromEntityInWorldCoords(ped, -1.2, 3.2, 0.0), heading + 180.0, {
+            freeze = true,
+            invincible = true,
+            blockingEvents = true,
+            placeProperly = true,
+            modelTimeout = 2500,
+        })
+
+        objectPreview = streaming.createObject("prop_toolchest_05", GetOffsetFromEntityInWorldCoords(ped, 1.4, 2.7, 0.0), {
+            freeze = true,
+            collision = true,
+            placeProperly = true,
+            modelTimeout = 2500,
+        })
+
+        Wait(500)
+
+        if vehiclePreview then
+            local ok, result = streaming.playInteraction({
+                target = vehiclePreview,
+                type = "vehicle",
+                anim = {
+                    dict = "mini@repair",
+                    clip = "fixing_a_ped",
+                    duration = 3500,
+                    flags = 1,
+                },
+                position = {
+                    anchor = "hood",
+                    distance = 0.0,
+                    moveTo = true,
+                    ground = true,
+                    arriveDistance = 0.0,
+                    maxDistance = 2.0,
+                    timeout = 4500,
+                },
+                vehicleOptions = {
+                    door = 4,
+                    openDoor = true,
+                    closeDoor = true,
+                    waitAfterOpen = 500,
+                },
+            })
+
+            results[#results + 1] = ("vehicle=%s"):format(ok and "OK" or tostring(result))
+            if not ok then allOk = false end
+            Wait(500)
+        else
+            results[#results + 1] = "vehicle=spawn_fail"
+            allOk = false
+        end
+
+        if pedPreview then
+            local ok, result = streaming.playInteraction({
+                target = pedPreview,
+                type = "ped",
+                anim = {
+                    dict = "amb@world_human_clipboard@male@idle_a",
+                    clip = "idle_c",
+                    duration = 2500,
+                    flags = 49,
+                },
+                position = {
+                    distance = 1.0,
+                    moveTo = true,
+                    faceTarget = true,
+                    ground = true,
+                    arriveDistance = 0.85,
+                    maxDistance = 1.75,
+                    timeout = 3500,
+                },
+            })
+
+            results[#results + 1] = ("ped=%s"):format(ok and "OK" or tostring(result))
+            if not ok then allOk = false end
+            Wait(500)
+        else
+            results[#results + 1] = "ped=spawn_fail"
+            allOk = false
+        end
+
+        if objectPreview then
+            local ok, result = streaming.playInteraction({
+                target = objectPreview,
+                type = "object",
+                anim = {
+                    dict = "missheistdockssetup1clipboard@base",
+                    clip = "base",
+                    duration = 2500,
+                    flags = 49,
+                },
+                position = {
+                    offset = vector3(0.0, -0.85, 0.0),
+                    moveTo = true,
+                    faceTarget = true,
+                    timeout = 3500,
+                },
+            })
+
+            results[#results + 1] = ("object=%s"):format(ok and "OK" or tostring(result))
+            if not ok then allOk = false end
+        else
+            results[#results + 1] = "object=spawn_fail"
+            allOk = false
+        end
+
+        if streaming.deleteEntity then
+            streaming.deleteEntity(vehiclePreview)
+            streaming.deleteEntity(pedPreview)
+            streaming.deleteEntity(objectPreview)
+        end
+
+        local message = table.concat(results, " | ")
+        bridgeDebug(allOk and "success" or "warn", ("[pr_scriptTest] Streaming Interaction: %s"):format(message))
+        notify("Streaming Interaction", message, allOk and "success" or "error")
+        returnToMainMenu(2500)
+    end)
+end
+
+local function runStreamingInteractionSingleExample(kind)
+    if not pr_lib.fivem or not pr_lib.fivem.streaming or not pr_lib.fivem.streaming.playInteraction then
+        bridgeDebug("error", "[pr_scriptTest] playInteraction indisponivel no streaming.")
+        notify("Streaming Interaction", "Funcao playInteraction indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        local streaming = pr_lib.fivem.streaming
+        local ped = PlayerPedId()
+        local heading = GetEntityHeading(ped)
+        local target
+        local data
+        local label
+
+        if kind == "vehicle" then
+            label = "Vehicle"
+            target = streaming.createVehicle("sultan", GetOffsetFromEntityInWorldCoords(ped, 2.2, 5.0, 0.0), heading, {
+                freeze = true,
+                invincible = true,
+                collision = true,
+                placeProperly = true,
+                modelTimeout = 2500,
+            })
+
+            data = {
+                target = target,
+                type = "vehicle",
+                anim = {
+                    dict = "mini@repair",
+                    clip = "fixing_a_ped",
+                    duration = 5500,
+                    flags = 1,
+                },
+                position = {
+                    anchor = "hood",
+                    distance = 0.85,
+                    moveTo = true,
+                    ground = true,
+                    arriveDistance = 0.85,
+                    maxDistance = 2.0,
+                    timeout = 5500,
+                },
+                vehicleOptions = {
+                    door = 4,
+                    openDoor = true,
+                    closeDoor = true,
+                    waitAfterOpen = 800,
+                },
+            }
+        elseif kind == "ped" then
+            label = "Ped"
+            target = streaming.createPed("a_m_m_business_01", GetOffsetFromEntityInWorldCoords(ped, -1.2, 3.2, 0.0), heading + 180.0, {
+                freeze = true,
+                invincible = true,
+                blockingEvents = true,
+                placeProperly = true,
+                modelTimeout = 2500,
+            })
+
+            data = {
+                target = target,
+                type = "ped",
+                anim = {
+                    dict = "amb@world_human_clipboard@male@idle_a",
+                    clip = "idle_c",
+                    duration = 3000,
+                    flags = 49,
+                },
+                position = {
+                    distance = 1.0,
+                    moveTo = true,
+                    faceTarget = true,
+                    ground = true,
+                    arriveDistance = 0.85,
+                    maxDistance = 1.75,
+                    timeout = 4000,
+                },
+            }
+        else
+            label = "Object"
+            target = streaming.createObject("prop_toolchest_05", GetOffsetFromEntityInWorldCoords(ped, 1.4, 2.7, 0.0), {
+                freeze = true,
+                collision = true,
+                placeProperly = true,
+                modelTimeout = 2500,
+            })
+
+            data = {
+                target = target,
+                type = "object",
+                anim = {
+                    dict = "missheistdockssetup1clipboard@base",
+                    clip = "base",
+                    duration = 2500,
+                    flags = 49,
+                },
+                position = {
+                    offset = vector3(0.0, -0.85, 0.0),
+                    moveTo = true,
+                    faceTarget = true,
+                    ground = true,
+                    arriveDistance = 0.75,
+                    maxDistance = 1.5,
+                    timeout = 3500,
+                },
+            }
+        end
+
+        if not target then
+            notify(("Interaction %s"):format(label), "Falha ao criar entidade de teste.", "error")
+            returnToMainMenu()
+            return
+        end
+
+        Wait(500)
+
+        local ok, result = streaming.playInteraction(data)
+        local message = ok and ("OK duration=%sms"):format(data.anim.duration) or tostring(result)
+
+        if streaming.deleteEntity then
+            streaming.deleteEntity(target)
+        end
+
+        bridgeDebug(ok and "success" or "warn", ("[pr_scriptTest] Streaming Interaction %s: %s"):format(label, message))
+        notify(("Interaction %s"):format(label), message, ok and "success" or "error")
+        returnToMainMenu(500)
+    end)
+end
+
+local function runStreamingSimpleAnimExample()
+    if not pr_lib.fivem or not pr_lib.fivem.streaming or not pr_lib.fivem.streaming.playAnim then
+        bridgeDebug("error", "[pr_scriptTest] playAnim indisponivel no streaming.")
+        notify("Simple Anim", "Funcao playAnim indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        local duration = 3000
+        local ok, result = pr_lib.fivem.streaming.playAnim({
+            anim = {
+                dict = "amb@world_human_clipboard@male@idle_a",
+                clip = "idle_c",
+                duration = duration,
+                flags = 49,
+                clearTasks = true,
+            },
+        })
+
+        local message = ok and ("TaskPlayAnim OK duration=%sms"):format(duration) or tostring(result)
+        bridgeDebug(ok and "success" or "warn", ("[pr_scriptTest] Simple Anim: %s"):format(message))
+        notify("Simple Anim", message, ok and "success" or "error")
+        returnToMainMenu(500)
     end)
 end
 
@@ -1148,6 +1460,42 @@ openMainMenu = function()
                 onSelect = runStreamingObjectsExample
             },
             {
+                title = "Streaming Interaction",
+                description = "Testa interacao animada com veiculo, ped e objeto.",
+                icon = "person-digging",
+                onSelect = runStreamingInteractionExample
+            },
+            {
+                title = "Interaction Vehicle",
+                description = "Testa apenas veiculo: capo, porta e animacao de reparo.",
+                icon = "car",
+                onSelect = function()
+                    runStreamingInteractionSingleExample("vehicle")
+                end
+            },
+            {
+                title = "Interaction Ped",
+                description = "Testa apenas ped: distancia, heading e animacao.",
+                icon = "user-round",
+                onSelect = function()
+                    runStreamingInteractionSingleExample("ped")
+                end
+            },
+            {
+                title = "Interaction Object",
+                description = "Testa apenas objeto: offset, heading e animacao.",
+                icon = "package",
+                onSelect = function()
+                    runStreamingInteractionSingleExample("object")
+                end
+            },
+            {
+                title = "Simple Anim",
+                description = "Testa TaskPlayAnim simples com requestAnimDict.",
+                icon = "person-walking",
+                onSelect = runStreamingSimpleAnimExample
+            },
+            {
                 title = "Callback / Tuning",
                 description = "Testa callback await e snapshot/restore de tuning.",
                 icon = "sliders",
@@ -1256,12 +1604,45 @@ openMainMenu = function()
     pr_lib.menus.ShowContext(MENU_ID)
 end
 
-RegisterCommand("prtest", function()
+pr_lib.addCommand("prtest", {
+    help = "Abre o menu principal do pr_scriptTest",
+}, function()
     if not bridgeReady() then return end
 
-    bridgeDebug("info", "[pr_scriptTest] Comando /prtest executado.")
+    bridgeDebug("info", "[pr_scriptTest] Comando /prtest executado via pr_lib.addCommand.")
     openMainMenu()
-end, false)
+end)
+
+pr_lib.addKeybind({
+    name = "pr_scriptTest_menu",
+    description = "Abrir menu pr_scriptTest",
+    defaultKey = "F2",
+    onPressed = function()
+        bridgeDebug("info", "[pr_scriptTest] Keybind F2 executado.")
+        openMainMenu()
+    end,
+})
+
+pr_lib.addKeybind({
+    name = "pr_scriptTest_manifest_menu",
+    description = "Abrir menu pr_scriptTest manifest",
+    defaultKey = "F3",
+    onPressed = function()
+        bridgeDebug("info", "[pr_scriptTest] Keybind F3 executado.")
+        TriggerEvent("pr_scriptTest:manifest:openMenu")
+    end,
+})
+
+pr_lib.addKeybind({
+    name = "pr_scriptTest_combo_demo",
+    description = "Teste combo pr_bridge",
+    defaultKey = {"CTRL", "Z ", "F1"},
+    onPressed = function(self)
+        local combo = self and self.currentKey or "CTRL + Z + F1"
+        bridgeDebug("success", ("[pr_scriptTest] Combo executado: %s"):format(combo))
+        notify("Keybind Combo", ("Combo executado: %s"):format(combo), "success")
+    end,
+})
 
 RegisterNetEvent("pr_scriptTest:client:serverStatus", function(data)
     data = data or {}
@@ -1295,9 +1676,6 @@ RegisterNetEvent("pr_scriptTest:client:netCacheResult", function(data)
     returnToMainMenu()
 end)
 
-CreateThread(function()
-    Wait(1500)
-    if bridgeReady() then
-        bridgeDebug("info", "[pr_scriptTest] Use /prtest para abrir o menu de exemplo.")
-    end
-end)
+if bridgeReady() then
+    bridgeDebug("info", "[pr_scriptTest] Use /prtest ou F2 para abrir o menu de exemplo.")
+end
