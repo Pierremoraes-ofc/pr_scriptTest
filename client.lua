@@ -1,6 +1,7 @@
 local MENU_ID = "pr_scriptTest:main"
 local DETAILS_ID = "pr_scriptTest:details"
 local ASSET_VIEWER_ID = "pr_scriptTest:assetViewer"
+local DUI_MENU_ID = "pr_scriptTest:dui"
 local openMainMenu
 local openAssetViewerMenu
 
@@ -690,10 +691,10 @@ local function runStreamingInteractionExample()
                 },
                 position = {
                     anchor = "hood",
-                    distance = 0.0,
+                    distance = 0.85,
                     moveTo = true,
                     ground = true,
-                    arriveDistance = 0.0,
+                    arriveDistance = 0.85,
                     maxDistance = 2.0,
                     timeout = 4500,
                 },
@@ -1057,6 +1058,406 @@ local function runDrawTextExample()
     end)
 end
 
+local function getDuiApi()
+    if not bridgeReady() then return nil end
+
+    local duiApi = pr_lib.dui or (pr_lib.fivem and pr_lib.fivem.dui)
+    if not duiApi or not duiApi.create then
+        bridgeDebug("error", "[pr_scriptTest] Modulo pr_lib.dui indisponivel.")
+        notify("DUI", "Modulo pr_lib.dui indisponivel.", "error")
+        return nil
+    end
+
+    return duiApi
+end
+
+local function getDuiDemoUrl(duiApi)
+    if duiApi and duiApi.nuiUrl then
+        return duiApi.nuiUrl("nui/ui.html")
+    end
+
+    return ("https://cfx-nui-%s/nui/ui.html"):format(GetCurrentResourceName())
+end
+
+local function getDuiDemoPayload(title)
+    local status = getPlayerStatus()
+    local player = status.player or {}
+    local fullName = formatPlayerName(player)
+
+    return {
+        action = "openUI",
+        labels = {
+            title = title or "DUI pr_bridge",
+            nameLabel = "Nome",
+            lastNameLabel = "Sobrenome",
+            ageLabel = "Registro",
+            nationalityLabel = "Origem",
+            welcomeMessage = "Renderizado via pr_lib.dui com pagina NUI do pr_scriptTest.",
+            closeBtnLabel = "DUI",
+        },
+        player = {
+            firstName = player.firstName or player.firstname or fullName or "Pierre",
+            lastName = player.lastName or player.lastname or "Moraes",
+            age = player.citizenid or player.charid or player.identifier or player.dob or "N/A",
+            nationality = player.nationality or player.jobName or "pr_bridge",
+        }
+    }
+end
+
+local function sendDuiDemoPayloadRepeated(screen, title, attempts, interval)
+    attempts = attempts or 5
+    interval = interval or 450
+
+    CreateThread(function()
+        for i = 1, attempts do
+            Wait(i == 1 and 350 or interval)
+
+            if not screen or type(screen.send) ~= "function" then
+                bridgeDebug("warn", ("[pr_scriptTest] DUI payload interrompido. title=%s tentativa=%s"):format(title or "N/A", i))
+                return
+            end
+
+            local ok, err = pcall(function()
+                screen:send(getDuiDemoPayload(title))
+            end)
+
+            bridgeDebug(ok and "info" or "warn", ("[pr_scriptTest] DUI payload title=%s tentativa=%s ok=%s err=%s"):format(
+                title or "N/A",
+                i,
+                tostring(ok),
+                tostring(err or "N/A")
+            ))
+        end
+    end)
+end
+
+local function debugDuiCreated(label, screen, extra)
+    bridgeDebug("success", ("[pr_scriptTest] %s criado. id=%s txd=%s txn=%s %s"):format(
+        label or "DUI",
+        screen and screen.id or "N/A",
+        screen and screen.txd or "N/A",
+        screen and screen.txn or "N/A",
+        extra or ""
+    ))
+end
+local function getDuiMouseOptions(map, entity, bounds)
+    return {
+        toggleKey = 19,
+        startActive = false,
+        map = map,
+        entity = entity,
+        bounds = bounds,
+        clamp = true,
+        requireInside = true,
+        helpText = "ALT desativa o mouse do DUI",
+    }
+end
+local function cleanupDuiDemo(screen, entity, delay, title)
+    SetTimeout(delay or 8000, function()
+        local duiApi = pr_lib and (pr_lib.dui or (pr_lib.fivem and pr_lib.fivem.dui))
+
+        if screen then
+            if type(screen.destroy) == "function" then
+                screen:destroy()
+            elseif duiApi and screen.id then
+                duiApi.destroy(screen.id)
+            end
+        end
+
+        if entity and DoesEntityExist(entity) then
+            local streaming = pr_lib and pr_lib.fivem and pr_lib.fivem.streaming
+            if streaming and streaming.deleteEntity then
+                streaming.deleteEntity(entity)
+            else
+                DeleteEntity(entity)
+            end
+        end
+
+        notify(title or "DUI", "DUI de teste removido.", "success")
+        returnToMainMenu()
+    end)
+end
+
+local function spawnDuiDemoObject(model, offset, headingOffset)
+    local streaming = pr_lib.fivem and pr_lib.fivem.streaming
+    if not streaming or not streaming.createObject then return nil end
+
+    local ped = PlayerPedId()
+    offset = offset or vec3(0.0, 3.0, 0.0)
+
+    local coords = GetOffsetFromEntityInWorldCoords(ped, offset.x or 0.0, offset.y or 3.0, offset.z or 0.0)
+    local object = streaming.createObject(model, coords, {
+        freeze = true,
+        collision = true,
+        invincible = true,
+        placeProperly = true,
+        modelTimeout = 3000,
+    })
+
+    if object and DoesEntityExist(object) then
+        SetEntityHeading(object, GetEntityHeading(ped) + (headingOffset or 180.0))
+        FreezeEntityPosition(object, true)
+    end
+
+    return object
+end
+
+local function runDuiSpriteExample()
+    local duiApi = getDuiApi()
+    if not duiApi or not duiApi.createSprite then
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        local screen, err = duiApi.createSprite({
+            id = "pr_scriptTest_sprite_demo",
+            url = getDuiDemoUrl(duiApi),
+            mouse = getDuiMouseOptions("sprite"),
+            width = 720,
+            height = 720,
+            sprite = {
+                coords = vec2(0.78, 0.50),
+                width = 0.22,
+                height = 0.36,
+                color = vec4(255, 255, 255, 245),
+            }
+        })
+
+        if not screen then
+            bridgeDebug("error", ("[pr_scriptTest] DUI Sprite falhou: %s"):format(tostring(err)))
+            notify("DUI Sprite", "Falha ao criar DUI sprite.", "error")
+            returnToMainMenu()
+            return
+        end
+
+        sendDuiDemoPayloadRepeated(screen, "DUI Sprite 2D")
+        debugDuiCreated("DUI Sprite", screen, "modo=sprite")
+        notify("DUI Sprite", "Renderizado no HUD. ALT alterna o mouse.", "success")
+        cleanupDuiDemo(screen, nil, 7000, "DUI Sprite")
+    end)
+end
+
+local function runDuiPolyExample()
+    local duiApi = getDuiApi()
+    if not duiApi or not duiApi.createPoly then
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        local ped = PlayerPedId()
+        local pointA = GetOffsetFromEntityInWorldCoords(ped, -1.25, 3.0, 0.20)
+        local pointB = GetOffsetFromEntityInWorldCoords(ped, 1.25, 3.0, 1.65)
+
+        local screen, err = duiApi.createPoly({
+            id = "pr_scriptTest_poly_demo",
+            url = getDuiDemoUrl(duiApi),
+            mouse = getDuiMouseOptions("poly"),
+            width = 1024,
+            height = 512,
+            pointA = pointA,
+            pointB = pointB,
+            renderDistance = 35.0,
+            color = vec4(255, 255, 255, 255),
+        })
+
+        if not screen then
+            bridgeDebug("error", ("[pr_scriptTest] DUI Poly falhou: %s"):format(tostring(err)))
+            notify("DUI Poly", "Falha ao criar poly DUI.", "error")
+            returnToMainMenu()
+            return
+        end
+
+        sendDuiDemoPayloadRepeated(screen, "DUI Poly World")
+        debugDuiCreated("DUI Poly", screen, "modo=poly")
+        notify("DUI Poly", "DUI em area 3D. ALT alterna o mouse.", "success")
+        cleanupDuiDemo(screen, nil, 9000, "DUI Poly")
+    end)
+end
+
+local function runDuiPolyBuilderExample()
+    local duiApi = getDuiApi()
+    if not duiApi or not duiApi.builder or not duiApi.builder.createPoly then
+        notify("DUI Builder", "Builder de poly DUI indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        notify("DUI Builder", "Mire e pressione E no primeiro e segundo ponto. BACKSPACE cancela.", "inform")
+
+        local screen, err = duiApi.builder.createPoly({
+            id = "pr_scriptTest_poly_builder_demo",
+            url = getDuiDemoUrl(duiApi),
+            mouse = getDuiMouseOptions("poly"),
+            width = 1024,
+            height = 512,
+            renderDistance = 35.0,
+            builder = {
+                maxSize = 25.0,
+                rayDistance = 150.0,
+            }
+        })
+
+        if not screen then
+            bridgeDebug("info", ("[pr_scriptTest] DUI Builder finalizado sem criar: %s"):format(tostring(err)))
+            notify("DUI Builder", "Builder cancelado ou sem area valida.", "inform")
+            returnToMainMenu()
+            return
+        end
+
+        sendDuiDemoPayloadRepeated(screen, "DUI Poly Builder")
+        debugDuiCreated("DUI Poly Builder", screen, "modo=builder")
+        notify("DUI Builder", "Area escolhida. ALT alterna o mouse.", "success")
+        cleanupDuiDemo(screen, nil, 10000, "DUI Builder")
+    end)
+end
+
+local function runDuiReplaceTextureExample()
+    local duiApi = getDuiApi()
+    if not duiApi or not duiApi.createReplaceTexture then
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        local object = spawnDuiDemoObject("prop_busstop_05", vec3(0.0, 3.2, 0.0), 180.0)
+        if not object then
+            notify("DUI Replace", "Nao foi possivel criar o prop de teste.", "error")
+            returnToMainMenu()
+            return
+        end
+
+        local screen, err = duiApi.createReplaceTexture({
+            id = "pr_scriptTest_replace_demo",
+            url = getDuiDemoUrl(duiApi),
+            mouse = getDuiMouseOptions("entity", object),
+            width = 512,
+            height = 1024,
+            originalTxd = "prop_busstop_05",
+            originalTxn = "prop_busstop_poster_02",
+        })
+
+        if not screen then
+            bridgeDebug("error", ("[pr_scriptTest] DUI Replace falhou: %s"):format(tostring(err)))
+            notify("DUI Replace", "Falha ao substituir textura.", "error")
+            if object and DoesEntityExist(object) then
+                local streaming = pr_lib.fivem and pr_lib.fivem.streaming
+                if streaming and streaming.deleteEntity then
+                    streaming.deleteEntity(object)
+                else
+                    DeleteEntity(object)
+                end
+            end
+            returnToMainMenu()
+            return
+        end
+
+        sendDuiDemoPayloadRepeated(screen, "DUI Replace Texture")
+        debugDuiCreated("DUI Replace Texture", screen, "modelo=prop_busstop_05 textura=prop_busstop_poster_02 alvo=poster")
+        notify("DUI Replace", "Teste no poster do prop_busstop_05. ALT alterna o mouse.", "success")
+        cleanupDuiDemo(screen, object, 9000, "DUI Replace")
+    end)
+end
+
+local function runDuiRenderTargetExample()
+    local duiApi = getDuiApi()
+    if not duiApi or not duiApi.createRenderTarget then
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        local tvModel = "prop_tv_flat_01"
+        local monitor = spawnDuiDemoObject(tvModel, vec3(0.0, 2.8, 0.0), 180.0)
+        if not monitor then
+            notify("DUI Render Target", "Nao foi possivel criar o monitor de teste.", "error")
+            returnToMainMenu()
+            return
+        end
+
+        local screen, err = duiApi.createRenderTarget({
+            id = "pr_scriptTest_render_target_demo",
+            url = getDuiDemoUrl(duiApi),
+            mouse = getDuiMouseOptions("entity", monitor),
+            width = 1024,
+            height = 512,
+            renderTargetOptions = {
+                entity = monitor,
+                model = tvModel,
+                renderTarget = "tvscreen",
+                spriteWidth = 1.0,
+                spriteHeight = 1.0,
+                renderDistance = 35.0,
+            }
+        })
+
+        if not screen then
+            bridgeDebug("error", ("[pr_scriptTest] DUI Render Target falhou: %s"):format(tostring(err)))
+            notify("DUI Render Target", "Falha ao criar render target.", "error")
+            if monitor and DoesEntityExist(monitor) then
+                local streaming = pr_lib.fivem and pr_lib.fivem.streaming
+                if streaming and streaming.deleteEntity then
+                    streaming.deleteEntity(monitor)
+                else
+                    DeleteEntity(monitor)
+                end
+            end
+            returnToMainMenu()
+            return
+        end
+
+        sendDuiDemoPayloadRepeated(screen, "DUI Render Target")
+        debugDuiCreated("DUI Render Target", screen, "modelo=prop_tv_flat_01 target=tvscreen")
+        notify("DUI Render Target", "DUI na TV. ALT alterna o mouse.", "success")
+        cleanupDuiDemo(screen, monitor, 9000, "DUI Render Target")
+    end)
+end
+
+local function openDuiExamplesMenu()
+    if not bridgeReady() then return end
+
+    pr_lib.menus.RegisterContext({
+        id = DUI_MENU_ID,
+        title = "DUI pr_bridge",
+        menu = MENU_ID,
+        options = {
+            {
+                title = "Sprite 2D",
+                description = "Cria um DUI e desenha como sprite na tela.",
+                icon = "monitor",
+                onSelect = runDuiSpriteExample
+            },
+            {
+                title = "Poly World",
+                description = "Renderiza uma pagina NUI em uma area 3D no mundo.",
+                icon = "panel-top",
+                onSelect = runDuiPolyExample
+            },
+            {
+                title = "Poly Builder",
+                description = "Usa a ferramenta de construcao para escolher a area.",
+                icon = "mouse-pointer-2",
+                onSelect = runDuiPolyBuilderExample
+            },
+            {
+                title = "Replace Texture",
+                description = "Substitui textura de um prop por uma pagina DUI.",
+                icon = "image",
+                onSelect = runDuiReplaceTextureExample
+            },
+            {
+                title = "Render Target",
+                description = "Renderiza DUI no render target tvscreen de uma TV.",
+                icon = "screen-share",
+                onSelect = runDuiRenderTargetExample
+            }
+        }
+    })
+
+    pr_lib.menus.ShowContext(DUI_MENU_ID)
+end
 local function runDevLaserExample()
     if not pr_lib.fivem or not pr_lib.fivem.devlaser or not pr_lib.fivem.devlaser.toggle then
         bridgeDebug("error", "[pr_scriptTest] Modulo devlaser indisponivel.")
@@ -1397,6 +1798,8 @@ openMainMenu = function()
     local status = getPlayerStatus()
     local playerName = formatPlayerName(status.player)
 
+    bridgeDebug("info", "[pr_scriptTest] Registrando menu principal com DUI Examples.")
+
     pr_lib.menus.RegisterContext({
         id = MENU_ID,
         title = "pr_bridge Test",
@@ -1524,6 +1927,12 @@ openMainMenu = function()
                 onSelect = runDrawTextExample
             },
             {
+                title = "DUI Examples",
+                description = "Testa sprite, poly, builder, replace texture e render target.",
+                icon = "monitor-up",
+                onSelect = openDuiExamplesMenu
+            },
+            {
                 title = "DevLaser",
                 description = "Inspeciona entities com laser, drawText3d, buttons e gizmo.",
                 icon = "scan-line",
@@ -1613,6 +2022,15 @@ pr_lib.addCommand("prtest", {
     openMainMenu()
 end)
 
+pr_lib.addCommand("prtestdui", {
+    help = "Abre os exemplos de DUI do pr_scriptTest",
+}, function()
+    if not bridgeReady() then return end
+
+    bridgeDebug("info", "[pr_scriptTest] Comando /prtestdui executado via pr_lib.addCommand.")
+    openDuiExamplesMenu()
+end)
+
 pr_lib.addKeybind({
     name = "pr_scriptTest_menu",
     description = "Abrir menu pr_scriptTest",
@@ -1679,3 +2097,4 @@ end)
 if bridgeReady() then
     bridgeDebug("info", "[pr_scriptTest] Use /prtest ou F2 para abrir o menu de exemplo.")
 end
+
