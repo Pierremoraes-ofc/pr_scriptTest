@@ -1,7 +1,8 @@
 name "pr_scriptTest"
 description "Exemplos simples de uso do pr_bridge como biblioteca."
 author "Pierremoraes-ofc / Codex"
-version "1.0.0"
+version "0.0.1"
+repository "https://github.com/Pierremoraes-ofc/pr_scriptTest"
 
 fx_version "cerulean"
 game "gta5"
@@ -36,5 +37,3 @@ files {
     "locale/*.lua",
     "locale/*.json",
 }
-
-data_file 'DLC_ITYP_REQUEST' 'stream/Wizating_Dyno_Body2WheelPlatform.ytyp'

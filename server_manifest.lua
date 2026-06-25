@@ -137,7 +137,7 @@ local function registerManifestAddCommandExample()
             raw
         ))
 
-        TriggerClientEvent("chat:addMessage", source, {
+        pr_lib.triggerClientEvent("chat:addMessage", source, {
             args = { "prcmdmanifest", output },
         })
     end)
@@ -156,7 +156,7 @@ RegisterNetEvent("pr_scriptTest:manifest:serverCheck", function()
 
     if not libRef then
         bridgeDebug(libRef, "error", lang("error.manifest_lib_missing"))
-        TriggerClientEvent("pr_scriptTest:manifest:serverResult", src, lang("error.manifest_lib_missing"))
+        pr_lib.triggerClientEvent("pr_scriptTest:manifest:serverResult", src, lang("error.manifest_lib_missing"))
         return
     end
 
@@ -168,7 +168,7 @@ RegisterNetEvent("pr_scriptTest:manifest:serverCheck", function()
 
     bridgeDebug(libRef, "success", lang("success.manifest_check_ok", { name = name or "Player", job = job or "N/A", money = money or 0 }))
 
-    TriggerClientEvent("pr_scriptTest:manifest:serverResult", src, lang("success.manifest_check_client_format", { name = name or "Player", job = job or "N/A", money = money or 0 }))
+    pr_lib.triggerClientEvent("pr_scriptTest:manifest:serverResult", src, lang("success.manifest_check_client_format", { name = name or "Player", job = job or "N/A", money = money or 0 }))
 end)
 
 RegisterNetEvent("pr_scriptTest:manifest:dbCheck", function()
@@ -177,7 +177,7 @@ RegisterNetEvent("pr_scriptTest:manifest:dbCheck", function()
 
     if not libRef then
         bridgeDebug(libRef, "error", lang("error.manifest_lib_missing"))
-        TriggerClientEvent("pr_scriptTest:manifest:dbResult", src, {
+        pr_lib.triggerClientEvent("pr_scriptTest:manifest:dbResult", src, {
             title = lang("notify.manifest_db_title"),
             message = lang("error.manifest_lib_missing"),
             type = "error"
@@ -211,7 +211,7 @@ RegisterNetEvent("pr_scriptTest:manifest:dbCheck", function()
 
     bridgeDebug(libRef, "info", lang("info.db_example", { message = message }))
 
-    TriggerClientEvent("pr_scriptTest:manifest:dbResult", src, {
+    pr_lib.triggerClientEvent("pr_scriptTest:manifest:dbResult", src, {
         title = lang("notify.manifest_db_title"),
         message = message,
         type = "success"
@@ -226,7 +226,7 @@ RegisterNetEvent("pr_scriptTest:manifest:vehiclePropertiesApply", function(netId
 
     if not libRef or type(netId) ~= "number" or type(props) ~= "table" or not libRef.fivem or not libRef.fivem.setVehicleProperties then
         bridgeDebug(libRef, "error", lang("error.invalid_props"))
-        TriggerClientEvent("pr_scriptTest:manifest:vehiclePropertiesResult", src, {
+        pr_lib.triggerClientEvent("pr_scriptTest:manifest:vehiclePropertiesResult", src, {
             title = lang("notify.manifest_vehicle_title"),
             message = lang("error.invalid_props"),
             type = "error"
@@ -258,7 +258,7 @@ RegisterNetEvent("pr_scriptTest:manifest:vehiclePropertiesApply", function(netId
         })
     end
 
-    TriggerClientEvent("pr_scriptTest:manifest:vehiclePropertiesResult", src, {
+    pr_lib.triggerClientEvent("pr_scriptTest:manifest:vehiclePropertiesResult", src, {
         title = lang("notify.manifest_vehicle_title"),
         message = success and lang("success.props_applied", { netId = resolvedNetId or netId, owner = owner or "N/A" }) or lang("error.props_fail"),
         type = success and "success" or "error"
@@ -273,7 +273,7 @@ RegisterNetEvent("pr_scriptTest:manifest:netCacheCheck", function(netId, plate)
 
     if not libRef or type(netId) ~= "number" or not libRef.fivem or not libRef.fivem.net or not libRef.fivem.vehicleCache then
         bridgeDebug(libRef, "error", lang("error.invalid_props"))
-        TriggerClientEvent("pr_scriptTest:manifest:netCacheResult", src, {
+        pr_lib.triggerClientEvent("pr_scriptTest:manifest:netCacheResult", src, {
             title = lang("notify.manifest_net_cache_title"),
             message = lang("error.invalid_props"),
             type = "error"
@@ -284,7 +284,7 @@ RegisterNetEvent("pr_scriptTest:manifest:netCacheCheck", function(netId, plate)
     local vehicle, resolvedNetId = libRef.fivem.net.resolveVehicle(netId, 1000)
     if not vehicle then
         bridgeDebug(libRef, "warn", lang("info.netid_not_resolved", { netId = netId }))
-        TriggerClientEvent("pr_scriptTest:manifest:netCacheResult", src, {
+        pr_lib.triggerClientEvent("pr_scriptTest:manifest:netCacheResult", src, {
             title = lang("notify.manifest_net_cache_title"),
             message = lang("info.netid_not_resolved", { netId = netId }),
             type = "error"
@@ -316,7 +316,7 @@ RegisterNetEvent("pr_scriptTest:manifest:netCacheCheck", function(netId, plate)
 
     bridgeDebug(libRef, ok and "success" or "warn", lang("info.net_cache_resolved", { resolvedNetId = resolvedNetId or netId, owner = owner, valid = tostring(valid), cache = cache and "OK" or "FAIL", stateMeta = stateMeta and "OK" or "FAIL" }))
 
-    TriggerClientEvent("pr_scriptTest:manifest:netCacheResult", src, {
+    pr_lib.triggerClientEvent("pr_scriptTest:manifest:netCacheResult", src, {
         title = lang("notify.manifest_net_cache_title"),
         message = lang("info.net_cache_format", { netId = resolvedNetId or netId, owner = owner, cache = cache and "OK" or "FAIL", stateMeta = stateMeta and "OK" or "FAIL" }),
         type = ok and "success" or "error"

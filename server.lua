@@ -90,7 +90,7 @@ local function sendStatus(src)
         })
     end
 
-    TriggerClientEvent("pr_scriptTest:client:serverStatus", src, {
+    pr_lib.triggerClientEvent("pr_scriptTest:client:serverStatus", src, {
         player = player,
         message = message
     })
@@ -117,7 +117,7 @@ local function sendDbStatus(src)
     local db = pr_lib.db
     if not db or not db.isReady or not db.isReady() then
         bridgeDebug("error", lang("error.db_unavailable"))
-        TriggerClientEvent("pr_scriptTest:client:dbResult", src, {
+        pr_lib.triggerClientEvent("pr_scriptTest:client:dbResult", src, {
             title = lang("notify.db_title"),
             message = lang("error.no_db_bridge"),
             type = "error"
@@ -140,7 +140,7 @@ local function sendDbStatus(src)
 
     bridgeDebug("info", lang("info.db_example", { message = message }))
 
-    TriggerClientEvent("pr_scriptTest:client:dbResult", src, {
+    pr_lib.triggerClientEvent("pr_scriptTest:client:dbResult", src, {
         title = lang("notify.db_title"),
         message = message,
         type = "success"
@@ -154,7 +154,7 @@ local function applyVehicleProperties(src, netId, props)
 
     if type(netId) ~= "number" or type(props) ~= "table" or not pr_lib.fivem or not pr_lib.fivem.setVehicleProperties then
         bridgeDebug("error", lang("error.invalid_props"))
-        TriggerClientEvent("pr_scriptTest:client:vehiclePropertiesResult", src, {
+        pr_lib.triggerClientEvent("pr_scriptTest:client:vehiclePropertiesResult", src, {
             title = lang("notify.vehicle_title"),
             message = lang("error.invalid_props"),
             type = "error"
@@ -186,7 +186,7 @@ local function applyVehicleProperties(src, netId, props)
         })
     end
 
-    TriggerClientEvent("pr_scriptTest:client:vehiclePropertiesResult", src, {
+    pr_lib.triggerClientEvent("pr_scriptTest:client:vehiclePropertiesResult", src, {
         title = lang("notify.vehicle_title"),
         message = success and lang("success.props_applied", { netId = resolvedNetId or netId, owner = owner or "N/A" }) or lang("error.props_fail"),
         type = success and "success" or "error"
@@ -200,7 +200,7 @@ local function checkNetCacheState(src, netId, plate)
 
     if type(netId) ~= "number" or not pr_lib.fivem or not pr_lib.fivem.net or not pr_lib.fivem.vehicleCache then
         bridgeDebug("error", lang("error.invalid_props"))
-        TriggerClientEvent("pr_scriptTest:client:netCacheResult", src, {
+        pr_lib.triggerClientEvent("pr_scriptTest:client:netCacheResult", src, {
             title = lang("notify.net_cache_title"),
             message = lang("error.invalid_props"),
             type = "error"
@@ -211,7 +211,7 @@ local function checkNetCacheState(src, netId, plate)
     local vehicle, resolvedNetId = pr_lib.fivem.net.resolveVehicle(netId, 1000)
     if not vehicle then
         bridgeDebug("warn", lang("info.netid_not_resolved", { netId = netId }))
-        TriggerClientEvent("pr_scriptTest:client:netCacheResult", src, {
+        pr_lib.triggerClientEvent("pr_scriptTest:client:netCacheResult", src, {
             title = lang("notify.net_cache_title"),
             message = lang("info.netid_not_resolved", { netId = netId }),
             type = "error"
@@ -243,7 +243,7 @@ local function checkNetCacheState(src, netId, plate)
 
     bridgeDebug(ok and "success" or "warn", lang("info.net_cache_resolved", { resolvedNetId = resolvedNetId or netId, owner = owner, valid = tostring(valid), cache = cache and "OK" or "FAIL", stateMeta = stateMeta and "OK" or "FAIL" }))
 
-    TriggerClientEvent("pr_scriptTest:client:netCacheResult", src, {
+    pr_lib.triggerClientEvent("pr_scriptTest:client:netCacheResult", src, {
         title = lang("notify.net_cache_title"),
         message = lang("info.net_cache_format", { netId = resolvedNetId or netId, owner = owner, cache = cache and "OK" or "FAIL", stateMeta = stateMeta and "OK" or "FAIL" }),
         type = ok and "success" or "error"
@@ -271,6 +271,47 @@ local function registerBridgeCallbacks()
             active = pr_lib.activeBridges or {},
             gameTimer = GetGameTimer(),
         }
+    end)
+
+    pr_lib.callback.register("pr_scriptTest:server:checkPlayerAce", function(src, targetSrc, aceName)
+        bridgeDebug("info", ("[pr_scriptTest] checkPlayerAce: src=%s targetSrc=%s aceName=%s"):format(src, targetSrc, aceName))
+        return IsPlayerAceAllowed(targetSrc, aceName)
+    end)
+
+    pr_lib.callback.register("pr_scriptTest:server:addAce", function(src, principal, aceName, allow)
+        bridgeDebug("info", ("[pr_scriptTest] addAce: src=%s principal=%s ace=%s allow=%s"):format(src, principal, aceName, allow))
+        if pr_lib.ace and pr_lib.ace.addAce then
+            pr_lib.ace.addAce(principal, aceName, allow)
+            return true
+        end
+        return false
+    end)
+
+    pr_lib.callback.register("pr_scriptTest:server:removeAce", function(src, principal, aceName, allow)
+        bridgeDebug("info", ("[pr_scriptTest] removeAce: src=%s principal=%s ace=%s allow=%s"):format(src, principal, aceName, allow))
+        if pr_lib.ace and pr_lib.ace.removeAce then
+            pr_lib.ace.removeAce(principal, aceName, allow)
+            return true
+        end
+        return false
+    end)
+
+    pr_lib.callback.register("pr_scriptTest:server:addPrincipal", function(src, child, parent)
+        bridgeDebug("info", ("[pr_scriptTest] addPrincipal: src=%s child=%s parent=%s"):format(src, child, parent))
+        if pr_lib.ace and pr_lib.ace.addPrincipal then
+            pr_lib.ace.addPrincipal(child, parent)
+            return true
+        end
+        return false
+    end)
+
+    pr_lib.callback.register("pr_scriptTest:server:removePrincipal", function(src, child, parent)
+        bridgeDebug("info", ("[pr_scriptTest] removePrincipal: src=%s child=%s parent=%s"):format(src, child, parent))
+        if pr_lib.ace and pr_lib.ace.removePrincipal then
+            pr_lib.ace.removePrincipal(child, parent)
+            return true
+        end
+        return false
     end)
 end
 
@@ -317,7 +358,7 @@ if bridgeReady() and pr_lib.addCommand then
             raw
         ))
 
-        TriggerClientEvent("chat:addMessage", source, {
+        pr_lib.triggerClientEvent("chat:addMessage", source, {
             args = { "prcmdtest", output },
         })
     end)
@@ -353,3 +394,11 @@ RegisterNetEvent("pr_scriptTest:server:netCacheCheck", function(netId, plate)
 end)
 
 registerBridgeCallbacks()
+
+-- Verifica se o pr_scriptTest está atualizado usando a API do pr_bridge
+CreateThread(function()
+    Wait(5000) -- Aguarda a inicialização completa do servidor e do bridge
+    if bridgeReady() and pr_lib.versionCheck then
+        pr_lib.versionCheck("Pierremoraes-ofc/pr_scriptTest")
+    end
+end)

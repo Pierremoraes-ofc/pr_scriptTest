@@ -4,6 +4,7 @@ local ASSET_VIEWER_ID = "pr_scriptTest:assetViewer"
 local DUI_MENU_ID = "pr_scriptTest:dui"
 local openMainMenu
 local openAssetViewerMenu
+local openAceManagerMenu
 
 local function bridgeDebug(level, ...)
     if not pr_lib or not pr_lib.debug then return end
@@ -1152,30 +1153,48 @@ local function getDuiMouseOptions(map, entity, bounds)
         helpText = "ALT desativa o mouse do DUI",
     }
 end
-local function cleanupDuiDemo(screen, entity, delay, title)
-    SetTimeout(delay or 8000, function()
+local activeDuiDemoScreen = nil
+local activeDuiDemoObject = nil
+
+local function destroyActiveDuiDemo()
+    if activeDuiDemoScreen then
         local duiApi = pr_lib and (pr_lib.dui or (pr_lib.fivem and pr_lib.fivem.dui))
-
-        if screen then
-            if type(screen.destroy) == "function" then
-                screen:destroy()
-            elseif duiApi and screen.id then
-                duiApi.destroy(screen.id)
-            end
+        if type(activeDuiDemoScreen.destroy) == "function" then
+            activeDuiDemoScreen:destroy()
+        elseif duiApi and activeDuiDemoScreen.id then
+            duiApi.destroy(activeDuiDemoScreen.id)
         end
+        activeDuiDemoScreen = nil
+    end
 
-        if entity and DoesEntityExist(entity) then
-            local streaming = pr_lib and pr_lib.fivem and pr_lib.fivem.streaming
-            if streaming and streaming.deleteEntity then
-                streaming.deleteEntity(entity)
-            else
-                DeleteEntity(entity)
-            end
+    if activeDuiDemoObject and DoesEntityExist(activeDuiDemoObject) then
+        local streaming = pr_lib and pr_lib.fivem and pr_lib.fivem.streaming
+        if streaming and streaming.deleteEntity then
+            streaming.deleteEntity(activeDuiDemoObject)
+        else
+            DeleteEntity(activeDuiDemoObject)
         end
+        activeDuiDemoObject = nil
+    end
+end
 
-        notify(title or "DUI", "DUI de teste removido.", "success")
-        returnToMainMenu()
-    end)
+RegisterNUICallback("closeNui", function(data, cb)
+    cb("ok")
+    destroyActiveDuiDemo()
+    notify("DUI", "DUI de teste fechado via NUI.", "success")
+    returnToMainMenu()
+end)
+
+local function cleanupDuiDemo(screen, entity, delay, title)
+    -- Destroy previous if any was left
+    destroyActiveDuiDemo()
+
+    activeDuiDemoScreen = screen
+    activeDuiDemoObject = entity
+
+    -- The DUI is kept active until the player clicks the Close button in NUI.
+    -- We show a prompt indicating how they can interact.
+    notify(title or "DUI", "DUI ativo. ALT ativa o mouse. Clique em Fechar para encerrar.", "inform")
 end
 
 local function spawnDuiDemoObject(model, offset, headingOffset)
@@ -1314,6 +1333,48 @@ local function runDuiPolyBuilderExample()
     end)
 end
 
+local function runDuiPoly4BuilderExample()
+    local duiApi = getDuiApi()
+    if not duiApi or not duiApi.builder or not duiApi.builder.createPoly4 then
+        notify("DUI 4-Points Builder", "Builder de poly 4 pontos indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        notify("DUI 4-Points Builder", "Pressione E nos 4 cantos em sequencia (Sup. Esq, Sup. Dir, Inf. Dir, Inf. Esq).", "inform")
+
+        local screen, err = duiApi.builder.createPoly4({
+            id = "pr_scriptTest_poly4_builder_demo",
+            url = getDuiDemoUrl(duiApi),
+            mouse = getDuiMouseOptions("poly"),
+            width = 1024,
+            height = 512,
+            renderDistance = 35.0,
+            builder = {
+                maxSize = 25.0,
+                rayDistance = 150.0,
+            }
+        })
+
+        if not screen then
+            bridgeDebug("info", ("[pr_scriptTest] DUI 4-Points Builder finalizado sem criar: %s"):format(tostring(err)))
+            notify("DUI 4-Points Builder", "Builder cancelado ou sem area valida.", "inform")
+            returnToMainMenu()
+            return
+        end
+
+        -- Demonstrates Option 3 (Opacity & Brightness control)
+        screen:setOpacity(0.85)
+        screen:setBrightness(1.3)
+
+        sendDuiDemoPayloadRepeated(screen, "DUI Poly4 Builder (Opacity 85%)")
+        debugDuiCreated("DUI Poly4 Builder", screen, "modo=builder4 opacidade=0.85 brilho=1.3")
+        notify("DUI 4-Points Builder", "Area criada com opacidade 85% e brilho 1.3. ALT alterna o mouse.", "success")
+        cleanupDuiDemo(screen, nil, 12000, "DUI 4-Points Builder")
+    end)
+end
+
 local function runDuiReplaceTextureExample()
     local duiApi = getDuiApi()
     if not duiApi or not duiApi.createReplaceTexture then
@@ -1335,9 +1396,10 @@ local function runDuiReplaceTextureExample()
             mouse = getDuiMouseOptions("entity", object),
             width = 512,
             height = 1024,
-            originalTxd = "prop_busstop_05",
-            originalTxn = "prop_busstop_poster_02",
+            originalTxd = "prop_valet_04",
+            originalTxn = "prop_valet_04",
         })
+        
 
         if not screen then
             bridgeDebug("error", ("[pr_scriptTest] DUI Replace falhou: %s"):format(tostring(err)))
@@ -1358,6 +1420,48 @@ local function runDuiReplaceTextureExample()
         debugDuiCreated("DUI Replace Texture", screen, "modelo=prop_busstop_05 textura=prop_busstop_poster_02 alvo=poster")
         notify("DUI Replace", "Teste no poster do prop_busstop_05. ALT alterna o mouse.", "success")
         cleanupDuiDemo(screen, object, 9000, "DUI Replace")
+    end)
+end
+
+local function runDuiReplaceTextureInteractiveExample()
+    local duiApi = getDuiApi()
+    if not duiApi or not duiApi.builder or not duiApi.builder.createReplaceTextureInteractive then
+        notify("DUI Texture Identifier", "Builder interativo de textura indisponivel.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        notify("DUI Texture Identifier", "Mire em um prop/objeto do mapa e pressione E para selecionar.", "inform")
+
+        local screen, target = duiApi.builder.createReplaceTextureInteractive({
+            id = "pr_scriptTest_replace_interactive_demo",
+            url = getDuiDemoUrl(duiApi),
+            width = 512,
+            height = 1024,
+            builder = {
+                rayDistance = 150.0
+            }
+        })
+
+        if not screen then
+            if target == "cancelled" then
+                notify("DUI Texture Identifier", "Identificacao cancelada.", "inform")
+            else
+                notify("DUI Texture Identifier", "Falha ao criar substituicao.", "error")
+            end
+            returnToMainMenu()
+            return
+        end
+
+        -- Map the mouse to the entity we just replaced the texture on
+        screen:enableMouse(getDuiMouseOptions("entity", target.entity))
+
+        sendDuiDemoPayloadRepeated(screen, "DUI Interactive Replace")
+        debugDuiCreated("DUI Interactive Replace", screen, ("txd=%s txn=%s"):format(target.txd or "N/A", target.txn or "N/A"))
+        
+        notify("DUI Texture Identifier", ("Substituido: %s [%s]"):format(target.txd or "N/A", target.txn or "N/A"), "success")
+        cleanupDuiDemo(screen, nil, 15000, "DUI Texture Identifier")
     end)
 end
 
@@ -1415,6 +1519,76 @@ local function runDuiRenderTargetExample()
     end)
 end
 
+local function runDuiAdjustOpacity()
+    if not activeDuiDemoScreen then
+        notify("DUI Opacity", "Nenhum DUI ativo para ajustar a opacidade.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        AddTextEntry("PR_DUI_OPACITY_INPUT", "Digite a opacidade (0.0 a 1.0):")
+        local currentOpacity = tostring(activeDuiDemoScreen.opacity or 1.0)
+        DisplayOnscreenKeyboard(1, "PR_DUI_OPACITY_INPUT", "", currentOpacity, "", "", "", 10)
+        
+        while UpdateOnscreenKeyboard() == 0 do
+            Wait(0)
+        end
+        
+        if UpdateOnscreenKeyboard() == 1 then
+            local result = GetOnscreenKeyboardResult()
+            local opacity = tonumber(result)
+            if opacity then
+                if type(activeDuiDemoScreen.setOpacity) == "function" then
+                    activeDuiDemoScreen:setOpacity(opacity)
+                    notify("DUI Opacity", ("Opacidade alterada para %.2f"):format(opacity), "success")
+                else
+                    notify("DUI Opacity", "Funcao setOpacity nao disponivel no DUI.", "error")
+                end
+            else
+                notify("DUI Opacity", "Valor invalido. Digite um numero entre 0.0 e 1.0.", "error")
+            end
+        end
+        
+        returnToMainMenu()
+    end)
+end
+
+local function runDuiAdjustBrightness()
+    if not activeDuiDemoScreen then
+        notify("DUI Brilho", "Nenhum DUI ativo para ajustar o brilho.", "error")
+        returnToMainMenu()
+        return
+    end
+
+    CreateThread(function()
+        AddTextEntry("PR_DUI_BRIGHTNESS_INPUT", "Digite o multiplicador de brilho (ex: 1.0, 1.5, 0.5):")
+        local currentBrightness = tostring(activeDuiDemoScreen.brightness or 1.0)
+        DisplayOnscreenKeyboard(1, "PR_DUI_BRIGHTNESS_INPUT", "", currentBrightness, "", "", "", 10)
+        
+        while UpdateOnscreenKeyboard() == 0 do
+            Wait(0)
+        end
+        
+        if UpdateOnscreenKeyboard() == 1 then
+            local result = GetOnscreenKeyboardResult()
+            local brightness = tonumber(result)
+            if brightness then
+                if type(activeDuiDemoScreen.setBrightness) == "function" then
+                    activeDuiDemoScreen:setBrightness(brightness)
+                    notify("DUI Brilho", ("Brilho alterado para %.2f"):format(brightness), "success")
+                else
+                    notify("DUI Brilho", "Funcao setBrightness nao disponivel no DUI.", "error")
+                end
+            else
+                notify("DUI Brilho", "Valor invalido. Digite um numero.", "error")
+            end
+        end
+        
+        returnToMainMenu()
+    end)
+end
+
 local function openDuiExamplesMenu()
     if not bridgeReady() then return end
 
@@ -1442,16 +1616,40 @@ local function openDuiExamplesMenu()
                 onSelect = runDuiPolyBuilderExample
             },
             {
+                title = "Poly 4-Pontos Builder",
+                description = "Builder de poly definindo 4 pontos de forma livre.",
+                icon = "drafting-compass",
+                onSelect = runDuiPoly4BuilderExample
+            },
+            {
                 title = "Replace Texture",
                 description = "Substitui textura de um prop por uma pagina DUI.",
                 icon = "image",
                 onSelect = runDuiReplaceTextureExample
             },
             {
+                title = "Identify & Replace Texture",
+                description = "Mire em um prop no mundo e substitua uma de suas texturas.",
+                icon = "search",
+                onSelect = runDuiReplaceTextureInteractiveExample
+            },
+            {
                 title = "Render Target",
                 description = "Renderiza DUI no render target tvscreen de uma TV.",
                 icon = "screen-share",
                 onSelect = runDuiRenderTargetExample
+            },
+            {
+                title = "Ajustar Opacidade",
+                description = "Ajusta a opacidade do DUI ativo no momento.",
+                icon = "sliders",
+                onSelect = runDuiAdjustOpacity
+            },
+            {
+                title = "Ajustar Brilho",
+                description = "Ajusta a intensidade do brilho do DUI ativo.",
+                icon = "sun",
+                onSelect = runDuiAdjustBrightness
             }
         }
     })
@@ -1792,6 +1990,152 @@ local function runGizmoEditorExample()
     end)
 end
 
+openAceManagerMenu = function()
+    if not bridgeReady() then return end
+
+    local ACE_MANAGER_ID = "pr_scriptTest:ace_manager"
+
+    pr_lib.menus.RegisterContext({
+        id = ACE_MANAGER_ID,
+        title = "ACE Permissions Manager",
+        menu = MENU_ID,
+        options = {
+            {
+                title = "Verificar permissão do jogador (IsPlayerAceAllowed)",
+                description = "Verifica se você ou outro jogador tem uma ACE específica.",
+                icon = "circle-question",
+                onSelect = function()
+                    local input = pr_lib.menus.InputDialog("Verificar Permissão ACE", {
+                        { type = 'input', label = 'ID do Jogador (vazio para você)', placeholder = 'e.g. 1' },
+                        { type = 'input', label = 'Permissão ACE', placeholder = 'e.g. command.admin' }
+                    })
+                    if not input or not input[2] or input[2] == "" then 
+                        returnToMainMenu()
+                        return 
+                    end
+
+                    local targetSrc = tonumber(input[1]) or GetPlayerServerId(PlayerId())
+                    local aceName = input[2]
+
+                    local allowed = pr_lib.callback.await("pr_scriptTest:server:checkPlayerAce", 5000, targetSrc, aceName)
+                    notify("Verificação ACE", ("Jogador %s %s permissão %s"):format(targetSrc, allowed and "TEM" or "NÃO TEM", aceName), allowed and "success" or "error")
+                    returnToMainMenu()
+                end
+            },
+            {
+                title = "Conceder Permissão (add_ace)",
+                description = "Adiciona uma permissão ACE a um principal/jogador.",
+                icon = "user-plus",
+                onSelect = function()
+                    local input = pr_lib.menus.InputDialog("Conceder Permissão ACE", {
+                        { type = 'input', label = 'Principal (ex: group.admin ou ID)', placeholder = 'group.admin ou 1' },
+                        { type = 'input', label = 'Permissão ACE', placeholder = 'command.admin' },
+                        { type = 'checkbox', label = 'Permitir (Desmarcado = Deny)', checked = true }
+                    })
+                    if not input or not input[1] or input[1] == "" or not input[2] or input[2] == "" then 
+                        returnToMainMenu()
+                        return 
+                    end
+
+                    local principal = tonumber(input[1]) or input[1]
+                    local aceName = input[2]
+                    local allow = input[3]
+
+                    local success = pr_lib.callback.await("pr_scriptTest:server:addAce", 5000, principal, aceName, allow)
+                    if success then
+                        notify("Conceder ACE", ("Permissão %s concedida com sucesso para %s."):format(aceName, principal), "success")
+                    else
+                        notify("Conceder ACE", "Falha ao conceder permissão.", "error")
+                    end
+                    returnToMainMenu()
+                end
+            },
+            {
+                title = "Remover Permissão (remove_ace)",
+                description = "Remove uma permissão ACE de um principal/jogador.",
+                icon = "user-minus",
+                onSelect = function()
+                    local input = pr_lib.menus.InputDialog("Remover Permissão ACE", {
+                        { type = 'input', label = 'Principal (ex: group.admin ou ID)', placeholder = 'group.admin ou 1' },
+                        { type = 'input', label = 'Permissão ACE', placeholder = 'command.admin' },
+                        { type = 'checkbox', label = 'Permitir (Desmarcado = Deny)', checked = true }
+                    })
+                    if not input or not input[1] or input[1] == "" or not input[2] or input[2] == "" then 
+                        returnToMainMenu()
+                        return 
+                    end
+
+                    local principal = tonumber(input[1]) or input[1]
+                    local aceName = input[2]
+                    local allow = input[3]
+
+                    local success = pr_lib.callback.await("pr_scriptTest:server:removeAce", 5000, principal, aceName, allow)
+                    if success then
+                        notify("Remover ACE", ("Permissão %s removida com sucesso de %s."):format(aceName, principal), "success")
+                    else
+                        notify("Remover ACE", "Falha ao remover permissão.", "error")
+                    end
+                    returnToMainMenu()
+                end
+            },
+            {
+                title = "Adicionar Principal (add_principal)",
+                description = "Associa um principal filho a um pai (ex: player.1 a group.admin).",
+                icon = "shield-plus",
+                onSelect = function()
+                    local input = pr_lib.menus.InputDialog("Adicionar Principal", {
+                        { type = 'input', label = 'Principal Filho (ex: player.1 ou ID)', placeholder = 'player.1 ou 1' },
+                        { type = 'input', label = 'Principal Pai (ex: group.admin)', placeholder = 'group.admin' }
+                    })
+                    if not input or not input[1] or input[1] == "" or not input[2] or input[2] == "" then 
+                        returnToMainMenu()
+                        return 
+                    end
+
+                    local child = tonumber(input[1]) or input[1]
+                    local parent = input[2]
+
+                    local success = pr_lib.callback.await("pr_scriptTest:server:addPrincipal", 5000, child, parent)
+                    if success then
+                        notify("Adicionar Principal", ("Principal %s adicionado ao pai %s."):format(child, parent), "success")
+                    else
+                        notify("Adicionar Principal", "Falha ao associar principal.", "error")
+                    end
+                    returnToMainMenu()
+                end
+            },
+            {
+                title = "Remover Principal (remove_principal)",
+                description = "Desassocia um principal filho de um pai.",
+                icon = "shield-minus",
+                onSelect = function()
+                    local input = pr_lib.menus.InputDialog("Remover Principal", {
+                        { type = 'input', label = 'Principal Filho (ex: player.1 ou ID)', placeholder = 'player.1 ou 1' },
+                        { type = 'input', label = 'Principal Pai (ex: group.admin)', placeholder = 'group.admin' }
+                    })
+                    if not input or not input[1] or input[1] == "" or not input[2] or input[2] == "" then 
+                        returnToMainMenu()
+                        return 
+                    end
+
+                    local child = tonumber(input[1]) or input[1]
+                    local parent = input[2]
+
+                    local success = pr_lib.callback.await("pr_scriptTest:server:removePrincipal", 5000, child, parent)
+                    if success then
+                        notify("Remover Principal", ("Principal %s removido do pai %s."):format(child, parent), "success")
+                    else
+                        notify("Remover Principal", "Falha ao desassociar principal.", "error")
+                    end
+                    returnToMainMenu()
+                end
+            }
+        }
+    })
+
+    pr_lib.menus.ShowContext(ACE_MANAGER_ID)
+end
+
 openMainMenu = function()
     bridgeDebug("info", "[pr_scriptTest] Abrindo menu principal /prtest.")
 
@@ -1809,6 +2153,12 @@ openMainMenu = function()
                 description = "Dados vindos de pr_lib.framework + pr_lib.cache",
                 icon = "user",
                 onSelect = openDetailsMenu
+            },
+            {
+                title = "ACE Permissions Manager",
+                description = "Visualizar, conceder e remover permissões ACE/Principals.",
+                icon = "shield-alert",
+                onSelect = openAceManagerMenu
             },
             {
                 title = "Dinheiro",
