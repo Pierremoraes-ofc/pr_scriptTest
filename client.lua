@@ -2,9 +2,13 @@ local MENU_ID = "pr_scriptTest:main"
 local DETAILS_ID = "pr_scriptTest:details"
 local ASSET_VIEWER_ID = "pr_scriptTest:assetViewer"
 local DUI_MENU_ID = "pr_scriptTest:dui"
+local STORAGE_TOOLS_ID = "pr_scriptTest:storageTools"
+local STORAGE_TOOLS_ID = "pr_scriptTest:storageTools"
 local openMainMenu
 local openAssetViewerMenu
 local openAceManagerMenu
+local openStorageToolsMenu
+local openStorageToolsMenu
 
 local function bridgeDebug(level, ...)
     if not pr_lib or not pr_lib.debug then return end
@@ -53,7 +57,13 @@ local function notify(title, description, notifyType)
 
     bridgeDebug("info", lang("info.notify_client", { title = title or "N/A", description = description or "N/A", type = notifyType or "inform" }))
 
-    pr_lib.notifications.Notify({
+    local nativeNotify = pr_lib.Notify or (pr_lib.interface and pr_lib.interface.Notify)
+    if type(nativeNotify) ~= "function" then
+        bridgeDebug("error", "[pr_scriptTest] Notify nativo do pr_bridge indisponivel.")
+        return
+    end
+
+    nativeNotify({
         title = title,
         description = description,
         type = notifyType or "inform",
@@ -154,7 +164,7 @@ local function openDetailsMenu()
     local status = getPlayerStatus()
     local playerName = formatPlayerName(status.player)
 
-    pr_lib.menus.RegisterContext({
+    pr_lib.registerContext({
         id = DETAILS_ID,
         title = "Detalhes do Player",
         menu = MENU_ID,
@@ -183,26 +193,49 @@ local function openDetailsMenu()
                     status.active.menus or "default"
                 ),
                 icon = "plug"
+            },
+            {
+                title = "Metadata completa",
+                description = "Valida label, value, imagem e progresso no contexto nativo.",
+                icon = "list-checks",
+                colorScheme = "cyan",
+                progress = 64,
+                metadata = {
+                    { label = "Imagem", value = "Preview remoto", image = "https://docs-backend.fivem.net/vehicles/glendale2.webp" },
+                    { label = "Value 1", value = "Some value" },
+                    { label = "Value 2", value = 300 },
+                    { label = "Progresso", value = "64%", progress = 64, colorScheme = "green" },
+                }
             }
         }
     })
 
-    pr_lib.menus.ShowContext(DETAILS_ID)
+    pr_lib.showContext(DETAILS_ID)
 end
 
 local function runProgressExample()
-    if not pr_lib.progress or not pr_lib.progress.doProgressbar then
+    if type(pr_lib.progressbar) ~= "table" or type(pr_lib.progressbar.progressBar) ~= "function" then
         bridgeDebug("warn", lang("info.progressbar_unavailable"))
         notify("Progress", lang("notify.no_progressbar"), "error")
         returnToMainMenu()
         return
     end
 
-    bridgeDebug("info", lang("info.progressbar_unavailable"))
+    bridgeDebug("info", "[pr_scriptTest] Iniciando pr_lib.progressbar compativel com ox_lib.")
 
-    local success = pr_lib.progress.doProgressbar(2500, "Testando pr_bridge", {
-        "amb@world_human_clipboard@male@idle_a",
-        "idle_c"
+    local success = pr_lib.progressbar({
+        duration = 5000,
+        label = "Testando pr_bridge",
+        useWhileDead = false,
+        canCancel = true,
+        disable = {
+            move = true,
+            combat = true,
+        },
+        anim = {
+            dict = "amb@world_human_clipboard@male@idle_a",
+            clip = "idle_c",
+        },
     })
 
     bridgeDebug(success and "success" or "warn", ("[pr_scriptTest] Progressbar finalizado. success=%s"):format(tostring(success)))
@@ -408,8 +441,10 @@ openAssetViewerMenu = function()
     local vehicleUrl = assets.getVehicleImageUrl("adder")
     local policeVehicleUrl = assets.getVehicleImageUrl("police")
     local weaponUrl = assets.getWeaponImageUrl("weapon_pistol")
+    local propUrl = assets.getPropImageUrl and assets.getPropImageUrl("prop_streetlight_08") or nil
+    local propHash = assets.getPropHashId and assets.getPropHashId("prop_streetlight_08") or nil
 
-    pr_lib.menus.RegisterContext({
+    pr_lib.registerContext({
         id = ASSET_VIEWER_ID,
         title = "Asset Viewer",
         menu = MENU_ID,
@@ -535,10 +570,21 @@ openAssetViewerMenu = function()
                     { label = "URL", value = weaponUrl or "N/A" },
                 }
             }),
+            buildAssetOption({
+                title = "Prop prop_streetlight_08",
+                description = "Preview Rage MP ODB",
+                icon = "box",
+                image = propUrl,
+                metadata = {
+                    { label = "Model", value = "prop_streetlight_08" },
+                    { label = "Hash", value = tostring(propHash or "N/A") },
+                    { label = "URL", value = propUrl or "N/A" },
+                }
+            }),
         }
     })
 
-    pr_lib.menus.ShowContext(ASSET_VIEWER_ID)
+    pr_lib.showContext(ASSET_VIEWER_ID)
 end
 
 local function runStreamingObjectsExample()
@@ -1592,7 +1638,7 @@ end
 local function openDuiExamplesMenu()
     if not bridgeReady() then return end
 
-    pr_lib.menus.RegisterContext({
+    pr_lib.registerContext({
         id = DUI_MENU_ID,
         title = "DUI pr_bridge",
         menu = MENU_ID,
@@ -1654,7 +1700,7 @@ local function openDuiExamplesMenu()
         }
     })
 
-    pr_lib.menus.ShowContext(DUI_MENU_ID)
+    pr_lib.showContext(DUI_MENU_ID)
 end
 local function runDevLaserExample()
     if not pr_lib.fivem or not pr_lib.fivem.devlaser or not pr_lib.fivem.devlaser.toggle then
@@ -1812,17 +1858,10 @@ local function cleanupGizmoTest(object)
             pr_lib.fivem.gizmo.stop()
         end
 
-        if pr_lib.fivem.editorCamera and pr_lib.fivem.editorCamera.stop then
-            pr_lib.fivem.editorCamera.stop()
-        end
-
         if pr_lib.fivem.drawtext and pr_lib.fivem.drawtext.hide then
             pr_lib.fivem.drawtext.hide()
         end
     end
-
-    SetNuiFocus(false, false)
-    SetNuiFocusKeepInput(false)
 
     if object and DoesEntityExist(object) then
         DeleteObject(object)
@@ -1878,115 +1917,43 @@ local function runGizmoEditorExample()
         SetEntityCollision(object, false, false)
         FreezeEntityPosition(object, true)
 
-        local editPos = GetEntityCoords(object)
-        local editRot = GetEntityRotation(object, 2)
-
-        SetNuiFocus(true, true)
-        SetNuiFocusKeepInput(true)
-
-        pr_lib.fivem.editorCamera.start(object)
-        if pr_lib.fivem.editorCamera.smoothTransitionToEntity then
-            pr_lib.fivem.editorCamera.smoothTransitionToEntity(object, 2.0)
-        end
-
-        pr_lib.fivem.gizmo.start(object, function(newPos)
-            editPos = newPos
-            editRot = GetEntityRotation(object, 2)
+        local session = pr_lib.fivem.gizmo.start(object, function()
             return true
         end, vector3(0.0, 0.0, 0.0), {
+            title = "pr_bridge Gizmo Test",
             showPreview = true,
             previewTitle = "pr_bridge Gizmo Test",
             handlePrecisionToggle = true,
+            allowFreeCameraToggle = true,
+            restoreOnCancel = true,
             onPrecisionModeChange = function(enabled)
-                editPos = GetEntityCoords(object)
-                editRot = GetEntityRotation(object, 2)
-                SetNuiFocus(not enabled, not enabled)
-                SetNuiFocusKeepInput(true)
                 bridgeDebug("info", ("[pr_scriptTest] Gizmo precisionMode=%s"):format(tostring(enabled)))
             end,
-        })
-
-        bridgeDebug("info", "[pr_scriptTest] Gizmo editor iniciado. TAB alterna precision, ENTER confirma, BACKSPACE cancela.")
-        notify("Gizmo", "Editor iniciado. Use TAB para alternar os modos.", "inform")
-
-        while gizmoTestActive and DoesEntityExist(object) do
-            Wait(0)
-
-            if pr_lib.fivem.gizmo.isPrecisionMode and pr_lib.fivem.gizmo.isPrecisionMode() then
-                EnableControlAction(0, 1, true)
-                EnableControlAction(0, 2, true)
-                SetPauseMenuActive(false)
-
-                for _, control in ipairs({ 32, 31, 34, 35, 44, 38, 174, 175, 172, 173, 83, 84, 314, 315, 241, 242 }) do
-                    DisableControlAction(0, control, true)
-                end
-
-                local precisionSpeed = pr_lib.fivem.gizmo.getPrecisionSpeed and pr_lib.fivem.gizmo.getPrecisionSpeed() or 1.0
-                local speed = (IsControlPressed(0, 21) and 0.04 or 0.015) * precisionSpeed
-                local rotSpeed = (IsControlPressed(0, 21) and 3.0 or 1.0) * precisionSpeed
-                local right, forward = GetEntityMatrix(object)
-                local moved = false
-                local rotated = false
-
-                if IsDisabledControlPressed(0, 32) then editPos = editPos + forward * speed; moved = true end
-                if IsDisabledControlPressed(0, 31) then editPos = editPos - forward * speed; moved = true end
-                if IsDisabledControlPressed(0, 34) then editPos = editPos - right * speed; moved = true end
-                if IsDisabledControlPressed(0, 35) then editPos = editPos + right * speed; moved = true end
-                if IsDisabledControlPressed(0, 241) then editPos = editPos + vector3(0.0, 0.0, speed); moved = true end
-                if IsDisabledControlPressed(0, 242) then editPos = editPos - vector3(0.0, 0.0, speed); moved = true end
-
-                if IsDisabledControlPressed(0, 44) then editRot = vector3(editRot.x, editRot.y, editRot.z + rotSpeed); rotated = true end
-                if IsDisabledControlPressed(0, 38) then editRot = vector3(editRot.x, editRot.y, editRot.z - rotSpeed); rotated = true end
-                if IsDisabledControlPressed(0, 174) then editRot = vector3(editRot.x, editRot.y - rotSpeed, editRot.z); rotated = true end
-                if IsDisabledControlPressed(0, 175) then editRot = vector3(editRot.x, editRot.y + rotSpeed, editRot.z); rotated = true end
-                if IsDisabledControlPressed(0, 172) then editRot = vector3(editRot.x - rotSpeed, editRot.y, editRot.z); rotated = true end
-                if IsDisabledControlPressed(0, 173) then editRot = vector3(editRot.x + rotSpeed, editRot.y, editRot.z); rotated = true end
-
-                if moved then
-                    SetEntityCoordsNoOffset(object, editPos.x, editPos.y, editPos.z, false, false, false)
-                end
-
-                if rotated then
-                    SetEntityRotation(object, editRot.x, editRot.y, editRot.z, 2, true)
-                end
-            else
-                editPos = GetEntityCoords(object)
-                editRot = GetEntityRotation(object, 2)
-            end
-
-            local confirm = IsDisabledControlJustPressed(0, 201) or IsControlJustPressed(0, 201)
-                or IsDisabledControlJustPressed(0, 191) or IsControlJustPressed(0, 191)
-            local rightMousePressed = IsDisabledControlPressed(0, 25)
-                or IsControlPressed(0, 25)
-                or IsDisabledControlJustPressed(0, 25)
-                or IsControlJustPressed(0, 25)
-            local leftMousePressed = IsDisabledControlPressed(0, 24)
-                or IsControlPressed(0, 24)
-                or IsDisabledControlJustPressed(0, 24)
-                or IsControlJustPressed(0, 24)
-            local cancel = not leftMousePressed and not rightMousePressed
-                and (IsDisabledControlJustPressed(0, 177) or IsControlJustPressed(0, 177))
-
-            if confirm or cancel then
-                local finalCoords = GetEntityCoords(object)
-                local finalRot = GetEntityRotation(object, 2)
-                bridgeDebug(confirm and "success" or "info", ("[pr_scriptTest] Gizmo finalizado. confirm=%s coords=%.3f %.3f %.3f rot=%.2f %.2f %.2f"):format(
-                    tostring(confirm),
-                    finalCoords.x, finalCoords.y, finalCoords.z,
-                    finalRot.x, finalRot.y, finalRot.z
+            onFinish = function(result)
+                local confirmed = result and result.confirmed == true
+                local coords = result and result.coords or GetEntityCoords(object)
+                local rotation = result and result.rotation or GetEntityRotation(object, 2)
+                bridgeDebug(confirmed and "success" or "info", ("[pr_scriptTest] Gizmo finalizado. confirm=%s reason=%s coords=%.3f %.3f %.3f rot=%.2f %.2f %.2f"):format(
+                    tostring(confirmed), tostring(result and result.reason),
+                    coords.x, coords.y, coords.z,
+                    rotation.x, rotation.y, rotation.z
                 ))
 
                 cleanupGizmoTest(object)
-                notify("Gizmo", confirm and "Editor confirmado." or "Editor cancelado.", confirm and "success" or "inform")
+                notify("Gizmo", confirmed and "Editor confirmado." or "Editor cancelado e transform restaurado.", confirmed and "success" or "inform")
                 returnToMainMenu()
-                break
-            end
+            end,
+        })
+
+        if not session then
+            cleanupGizmoTest(object)
+            notify("Gizmo", "Não foi possível iniciar a sessão modal.", "error")
+            returnToMainMenu()
+            return
         end
 
-        if gizmoTestActive then
-            cleanupGizmoTest(object)
-            returnToMainMenu()
-        end
+        bridgeDebug("info", "[pr_scriptTest] Gizmo modal iniciado. TAB precisão, R modo, L espaço, ENTER confirma, BACKSPACE cancela.")
+        notify("Gizmo", "Editor modal iniciado. Toda a entrada agora pertence ao pr_bridge.", "inform")
     end)
 end
 
@@ -1995,7 +1962,7 @@ openAceManagerMenu = function()
 
     local ACE_MANAGER_ID = "pr_scriptTest:ace_manager"
 
-    pr_lib.menus.RegisterContext({
+    pr_lib.registerContext({
         id = ACE_MANAGER_ID,
         title = "ACE Permissions Manager",
         menu = MENU_ID,
@@ -2005,7 +1972,7 @@ openAceManagerMenu = function()
                 description = "Verifica se você ou outro jogador tem uma ACE específica.",
                 icon = "circle-question",
                 onSelect = function()
-                    local input = pr_lib.menus.InputDialog("Verificar Permissão ACE", {
+                    local input = pr_lib.inputDialog("Verificar Permissão ACE", {
                         { type = 'input', label = 'ID do Jogador (vazio para você)', placeholder = 'e.g. 1' },
                         { type = 'input', label = 'Permissão ACE', placeholder = 'e.g. command.admin' }
                     })
@@ -2027,7 +1994,7 @@ openAceManagerMenu = function()
                 description = "Adiciona uma permissão ACE a um principal/jogador.",
                 icon = "user-plus",
                 onSelect = function()
-                    local input = pr_lib.menus.InputDialog("Conceder Permissão ACE", {
+                    local input = pr_lib.inputDialog("Conceder Permissão ACE", {
                         { type = 'input', label = 'Principal (ex: group.admin ou ID)', placeholder = 'group.admin ou 1' },
                         { type = 'input', label = 'Permissão ACE', placeholder = 'command.admin' },
                         { type = 'checkbox', label = 'Permitir (Desmarcado = Deny)', checked = true }
@@ -2055,7 +2022,7 @@ openAceManagerMenu = function()
                 description = "Remove uma permissão ACE de um principal/jogador.",
                 icon = "user-minus",
                 onSelect = function()
-                    local input = pr_lib.menus.InputDialog("Remover Permissão ACE", {
+                    local input = pr_lib.inputDialog("Remover Permissão ACE", {
                         { type = 'input', label = 'Principal (ex: group.admin ou ID)', placeholder = 'group.admin ou 1' },
                         { type = 'input', label = 'Permissão ACE', placeholder = 'command.admin' },
                         { type = 'checkbox', label = 'Permitir (Desmarcado = Deny)', checked = true }
@@ -2083,7 +2050,7 @@ openAceManagerMenu = function()
                 description = "Associa um principal filho a um pai (ex: player.1 a group.admin).",
                 icon = "shield-plus",
                 onSelect = function()
-                    local input = pr_lib.menus.InputDialog("Adicionar Principal", {
+                    local input = pr_lib.inputDialog("Adicionar Principal", {
                         { type = 'input', label = 'Principal Filho (ex: player.1 ou ID)', placeholder = 'player.1 ou 1' },
                         { type = 'input', label = 'Principal Pai (ex: group.admin)', placeholder = 'group.admin' }
                     })
@@ -2109,7 +2076,7 @@ openAceManagerMenu = function()
                 description = "Desassocia um principal filho de um pai.",
                 icon = "shield-minus",
                 onSelect = function()
-                    local input = pr_lib.menus.InputDialog("Remover Principal", {
+                    local input = pr_lib.inputDialog("Remover Principal", {
                         { type = 'input', label = 'Principal Filho (ex: player.1 ou ID)', placeholder = 'player.1 ou 1' },
                         { type = 'input', label = 'Principal Pai (ex: group.admin)', placeholder = 'group.admin' }
                     })
@@ -2133,18 +2100,94 @@ openAceManagerMenu = function()
         }
     })
 
-    pr_lib.menus.ShowContext(ACE_MANAGER_ID)
+    pr_lib.showContext(ACE_MANAGER_ID)
+end
+
+openStorageToolsMenu = function()
+    if not bridgeReady() then return end
+
+    pr_lib.registerContext({
+        id = STORAGE_TOOLS_ID,
+        title = "JSON / SQL Backup",
+        menu = MENU_ID,
+        options = {
+            {
+                title = "Salvar JSON",
+                description = "Cria data/pr_bridge_json_test.json usando pr_lib.saveJson.",
+                icon = "floppy-disk",
+                onSelect = function()
+                    TriggerServerEvent("pr_scriptTest:server:jsonFileTest", "save")
+                end
+            },
+            {
+                title = "Ler JSON",
+                description = "Confere a existencia e le o arquivo usando jsonExists/readJson.",
+                icon = "file-code",
+                onSelect = function()
+                    TriggerServerEvent("pr_scriptTest:server:jsonFileTest", "read")
+                end
+            },
+            {
+                title = "Atualizar JSON",
+                description = "Mescla novos dados usando pr_lib.updateJson.",
+                icon = "file-pen",
+                onSelect = function()
+                    TriggerServerEvent("pr_scriptTest:server:jsonFileTest", "update")
+                end
+            },
+            {
+                title = "Remover conteudo JSON",
+                description = "Grava null no arquivo usando pr_lib.deleteJson.",
+                icon = "file-circle-xmark",
+                onSelect = function()
+                    TriggerServerEvent("pr_scriptTest:server:jsonFileTest", "delete")
+                end
+            },
+            {
+                title = "Backup SQL: apenas tabelas",
+                description = "Exporta somente CREATE TABLE para backups/schema_backup.sql.",
+                icon = "table",
+                onSelect = function()
+                    TriggerServerEvent("pr_scriptTest:server:sqlBackupTest", "schema")
+                end
+            },
+            {
+                title = "Backup SQL: apenas inserts",
+                description = "Exporta somente os dados para backups/data_backup.sql.",
+                icon = "database",
+                onSelect = function()
+                    TriggerServerEvent("pr_scriptTest:server:sqlBackupTest", "data")
+                end
+            },
+            {
+                title = "Backup SQL: completo",
+                description = "Exporta CREATE TABLE e INSERTS para backups/full_backup.sql.",
+                icon = "hard-drive",
+                onSelect = function()
+                    TriggerServerEvent("pr_scriptTest:server:sqlBackupTest", "both")
+                end
+            }
+        }
+    })
+
+    pr_lib.showContext(STORAGE_TOOLS_ID)
 end
 
 openMainMenu = function()
     bridgeDebug("info", "[pr_scriptTest] Abrindo menu principal /prtest.")
+
+    local getOpenContext = pr_lib.getOpenContextMenu or pr_lib.GetOpenContextMenu
+    local hideContext = pr_lib.hideContext or pr_lib.HideContext
+    if type(getOpenContext) == "function" and getOpenContext() and type(hideContext) == "function" then
+        hideContext(false)
+    end
 
     local status = getPlayerStatus()
     local playerName = formatPlayerName(status.player)
 
     bridgeDebug("info", "[pr_scriptTest] Registrando menu principal com DUI Examples.")
 
-    pr_lib.menus.RegisterContext({
+    pr_lib.registerContext({
         id = MENU_ID,
         title = "pr_bridge Test",
         options = {
@@ -2184,7 +2227,7 @@ openMainMenu = function()
             },
             {
                 title = "Progress",
-                description = "Executa um progressbar pelo adapter ativo.",
+                description = "Testa pr_lib.progressbar com API compativel ao ox_lib.",
                 icon = "spinner",
                 onSelect = runProgressExample
             },
@@ -2349,6 +2392,12 @@ openMainMenu = function()
                 end
             },
             {
+                title = "JSON / SQL Backup",
+                description = "Testa leitura, gravacao e atualizacao JSON e os tres modos de backup SQL.",
+                icon = "file-shield",
+                onSelect = openStorageToolsMenu
+            },
+            {
                 title = "Atualizar Cache",
                 description = "Limpa cache local e reabre o menu.",
                 icon = "rotate",
@@ -2360,7 +2409,10 @@ openMainMenu = function()
         }
     })
 
-    pr_lib.menus.ShowContext(MENU_ID)
+    SetTimeout(50, function()
+        local shown = pr_lib.showContext(MENU_ID)
+        bridgeDebug(shown == false and "error" or "success", ("[pr_scriptTest] Menu principal exibido=%s."):format(tostring(shown)))
+    end)
 end
 
 pr_lib.addCommand("prtest", {
@@ -2379,6 +2431,90 @@ pr_lib.addCommand("prtestdui", {
 
     bridgeDebug("info", "[pr_scriptTest] Comando /prtestdui executado via pr_lib.addCommand.")
     openDuiExamplesMenu()
+end)
+
+local function resolveTextUIFunctions()
+    local adapter = pr_lib.textuiAdapter
+    local show = pr_lib.ShowTextUI or pr_lib.showTextUI
+        or (adapter and (adapter.Show or adapter.show))
+    local hide = pr_lib.HideTextUI or pr_lib.hideTextUI
+        or (adapter and (adapter.Hide or adapter.hide))
+
+    return show, hide
+end
+
+pr_lib.addCommand("prtextui", {
+    help = "Diagnostica o TextUI Svelte do pr_bridge",
+}, function()
+    local directPayload = {
+        text = "[E] TEXTUI DIRETO - HOST NUI",
+        position = "right-center",
+        icon = "hand",
+        iconColor = "#ff7900",
+        debug = true,
+        __resource = GetCurrentResourceName(),
+    }
+
+    TriggerEvent("pr_bridge:ui:textuiDebug", true)
+    print("[pr_scriptTest:textui] stage=direct_show duration=5000ms")
+    TriggerEvent("pr_bridge:ui:send", "textui:show", directPayload)
+
+    SetTimeout(5000, function()
+        print("[pr_scriptTest:textui] stage=direct_hide")
+        TriggerEvent("pr_bridge:ui:send", "textui:hide")
+
+        SetTimeout(1000, function()
+            local show, hide = resolveTextUIFunctions()
+            if type(show) ~= "function" then
+                print("[pr_scriptTest:textui] stage=api_show error=function_not_found")
+                TriggerEvent("pr_bridge:ui:textuiDebug", false)
+                return
+            end
+
+            print("[pr_scriptTest:textui] stage=api_show duration=5000ms")
+            local ok, err = pcall(show, "[E] TEXTUI API PR_BRIDGE", {
+                position = "right-center",
+                icon = "hand",
+                iconColor = "#ff7900",
+                debug = true,
+            })
+
+            print(("[pr_scriptTest:textui] stage=api_result ok=%s error=%s")
+                :format(tostring(ok), ok and "none" or tostring(err)))
+
+            if not ok then
+                TriggerEvent("pr_bridge:ui:textuiDebug", false)
+                return
+            end
+
+            SetTimeout(5000, function()
+                print("[pr_scriptTest:textui] stage=api_hide")
+                if type(hide) == "function" then
+                    pcall(hide)
+                else
+                    TriggerEvent("pr_bridge:ui:send", "textui:hide")
+                end
+
+                SetTimeout(250, function()
+                    TriggerEvent("pr_bridge:ui:textuiDebug", false)
+                    print("[pr_scriptTest:textui] stage=complete")
+                end)
+            end)
+        end)
+    end)
+end)
+
+pr_lib.addCommand("prtextuihide", {
+    help = "Fecha o teste do TextUI e desativa a telemetria",
+}, function()
+    local _, hide = resolveTextUIFunctions()
+    if type(hide) == "function" then
+        pcall(hide)
+    end
+
+    TriggerEvent("pr_bridge:ui:send", "textui:hide")
+    TriggerEvent("pr_bridge:ui:textuiDebug", false)
+    print("[pr_scriptTest:textui] stage=forced_hide")
 end)
 
 pr_lib.addKeybind({
@@ -2428,6 +2564,19 @@ RegisterNetEvent("pr_scriptTest:client:dbResult", function(data)
     returnToMainMenu()
 end)
 
+RegisterNetEvent("pr_scriptTest:client:storageResult", function(data)
+    data = data or {}
+
+    bridgeDebug(data.type == "error" and "error" or "info", ("[pr_scriptTest] Resultado Storage: %s"):format(data.message or "N/A"))
+    notify(data.title or "JSON / SQL Backup", data.message or "Resposta recebida.", data.type or "inform")
+
+    SetTimeout(250, function()
+        if bridgeReady() and openStorageToolsMenu then
+            openStorageToolsMenu()
+        end
+    end)
+end)
+
 RegisterNetEvent("pr_scriptTest:client:vehiclePropertiesResult", function(data)
     data = data or {}
 
@@ -2448,3 +2597,20 @@ if bridgeReady() then
     bridgeDebug("info", "[pr_scriptTest] Use /prtest ou F2 para abrir o menu de exemplo.")
 end
 
+CreateThread(function()
+    Wait(1500)
+    if not bridgeReady() or type(pr_lib.registerRadial) ~= "function" then return end
+
+    pr_lib.registerRadial({
+        id = "pr_scriptTest_tools",
+        items = {
+            { id = "prtest_notify", label = "Notificacao", icon = "bell", onSelect = function() notify("Radial", "NUI radial funcionando.", "success") end },
+            { id = "prtest_progress", label = "Progress", icon = "hourglass-split", onSelect = runProgressExample },
+        }
+    })
+    pr_lib.addRadialItem({
+        { id = "prtest_menu", label = "Ferramentas", icon = "tools", menu = "pr_scriptTest_tools" },
+        { id = "prtest_open", label = "Abrir Testes", icon = "flask", onSelect = function() openMainMenu() end },
+    })
+    bridgeDebug("success", "[pr_scriptTest] Radial registrado. Use F1.")
+end)

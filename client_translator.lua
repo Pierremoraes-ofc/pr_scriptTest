@@ -135,8 +135,8 @@ local function OpenTestMenu(targetLang)
     -- Traduz e exibe o menu usando a API global do pr_bridge
     local translatedMenu = pr_lib.translator.translateMenu(menuData, targetLang)
 
-    lib.registerContext(translatedMenu)
-    lib.showContext(translatedMenu.id)
+    pr_lib.registerContext(translatedMenu)
+    pr_lib.showContext(translatedMenu.id)
 end
 
 RegisterCommand("testtranslator", function(source, args)

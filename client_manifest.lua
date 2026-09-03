@@ -299,6 +299,8 @@ openManifestAssetViewerMenu = function(libRef)
     local vehicleUrl = assets.getVehicleImageUrl("adder")
     local policeVehicleUrl = assets.getVehicleImageUrl("police")
     local weaponUrl = assets.getWeaponImageUrl("weapon_pistol")
+    local propUrl = assets.getPropImageUrl and assets.getPropImageUrl("prop_streetlight_08") or nil
+    local propHash = assets.getPropHashId and assets.getPropHashId("prop_streetlight_08") or nil
 
     libRef.menus.RegisterContext({
         id = ASSET_VIEWER_ID,
@@ -424,6 +426,17 @@ openManifestAssetViewerMenu = function(libRef)
                 metadata = {
                     { label = "Model", value = "weapon_pistol" },
                     { label = "URL", value = weaponUrl or "N/A" },
+                }
+            }),
+            buildManifestAssetOption(libRef, {
+                title = "Prop prop_streetlight_08",
+                description = "Preview Rage MP ODB",
+                icon = "box",
+                image = propUrl,
+                metadata = {
+                    { label = "Model", value = "prop_streetlight_08" },
+                    { label = "Hash", value = tostring(propHash or "N/A") },
+                    { label = "URL", value = propUrl or "N/A" },
                 }
             }),
         }
@@ -1219,17 +1232,10 @@ local function cleanupManifestGizmoTest(libRef, object)
             libRef.fivem.gizmo.stop()
         end
 
-        if libRef.fivem.editorCamera and libRef.fivem.editorCamera.stop then
-            libRef.fivem.editorCamera.stop()
-        end
-
         if libRef.fivem.drawtext and libRef.fivem.drawtext.hide then
             libRef.fivem.drawtext.hide()
         end
     end
-
-    SetNuiFocus(false, false)
-    SetNuiFocusKeepInput(false)
 
     if object and DoesEntityExist(object) then
         DeleteObject(object)
@@ -1301,126 +1307,135 @@ local function runManifestGizmoEditorExample(libRef)
         SetEntityCollision(object, false, false)
         FreezeEntityPosition(object, true)
 
-        local editPos = GetEntityCoords(object)
-        local editRot = GetEntityRotation(object, 2)
-
-        SetNuiFocus(true, true)
-        SetNuiFocusKeepInput(true)
-
-        libRef.fivem.editorCamera.start(object)
-        if libRef.fivem.editorCamera.smoothTransitionToEntity then
-            libRef.fivem.editorCamera.smoothTransitionToEntity(object, 2.0)
-        end
-
-        libRef.fivem.gizmo.start(object, function(newPos)
-            editPos = newPos
-            editRot = GetEntityRotation(object, 2)
+        local session = libRef.fivem.gizmo.start(object, function()
             return true
         end, vector3(0.0, 0.0, 0.0), {
+            title = "Manifest Gizmo Test",
             showPreview = true,
             previewTitle = "Manifest Gizmo Test",
             handlePrecisionToggle = true,
+            allowFreeCameraToggle = true,
+            restoreOnCancel = true,
             onPrecisionModeChange = function(enabled)
-                editPos = GetEntityCoords(object)
-                editRot = GetEntityRotation(object, 2)
-                SetNuiFocus(not enabled, not enabled)
-                SetNuiFocusKeepInput(true)
                 bridgeDebug(libRef, "info", ("[pr_scriptTest:manifest] Gizmo precisionMode=%s"):format(tostring(enabled)))
             end,
-        })
-
-        bridgeDebug(libRef, "info", "[pr_scriptTest:manifest] Gizmo editor iniciado. TAB alterna precision, ENTER confirma, BACKSPACE cancela.")
-        libRef.notifications.Notify({
-            title = "Manifest Gizmo",
-            description = "Editor iniciado. Use TAB para alternar os modos.",
-            type = "inform"
-        })
-
-        while manifestGizmoTestActive and DoesEntityExist(object) do
-            Wait(0)
-
-            if libRef.fivem.gizmo.isPrecisionMode and libRef.fivem.gizmo.isPrecisionMode() then
-                EnableControlAction(0, 1, true)
-                EnableControlAction(0, 2, true)
-                SetPauseMenuActive(false)
-
-                for _, control in ipairs({ 32, 31, 34, 35, 44, 38, 174, 175, 172, 173, 83, 84, 314, 315, 241, 242 }) do
-                    DisableControlAction(0, control, true)
-                end
-
-                local precisionSpeed = libRef.fivem.gizmo.getPrecisionSpeed and libRef.fivem.gizmo.getPrecisionSpeed() or 1.0
-                local speed = (IsControlPressed(0, 21) and 0.04 or 0.015) * precisionSpeed
-                local rotSpeed = (IsControlPressed(0, 21) and 3.0 or 1.0) * precisionSpeed
-                local right, forward = GetEntityMatrix(object)
-                local moved = false
-                local rotated = false
-
-                if IsDisabledControlPressed(0, 32) then editPos = editPos + forward * speed; moved = true end
-                if IsDisabledControlPressed(0, 31) then editPos = editPos - forward * speed; moved = true end
-                if IsDisabledControlPressed(0, 34) then editPos = editPos - right * speed; moved = true end
-                if IsDisabledControlPressed(0, 35) then editPos = editPos + right * speed; moved = true end
-                if IsDisabledControlPressed(0, 241) then editPos = editPos + vector3(0.0, 0.0, speed); moved = true end
-                if IsDisabledControlPressed(0, 242) then editPos = editPos - vector3(0.0, 0.0, speed); moved = true end
-
-                if IsDisabledControlPressed(0, 44) then editRot = vector3(editRot.x, editRot.y, editRot.z + rotSpeed); rotated = true end
-                if IsDisabledControlPressed(0, 38) then editRot = vector3(editRot.x, editRot.y, editRot.z - rotSpeed); rotated = true end
-                if IsDisabledControlPressed(0, 174) then editRot = vector3(editRot.x, editRot.y - rotSpeed, editRot.z); rotated = true end
-                if IsDisabledControlPressed(0, 175) then editRot = vector3(editRot.x, editRot.y + rotSpeed, editRot.z); rotated = true end
-                if IsDisabledControlPressed(0, 172) then editRot = vector3(editRot.x - rotSpeed, editRot.y, editRot.z); rotated = true end
-                if IsDisabledControlPressed(0, 173) then editRot = vector3(editRot.x + rotSpeed, editRot.y, editRot.z); rotated = true end
-
-                if moved then
-                    SetEntityCoordsNoOffset(object, editPos.x, editPos.y, editPos.z, false, false, false)
-                end
-
-                if rotated then
-                    SetEntityRotation(object, editRot.x, editRot.y, editRot.z, 2, true)
-                end
-            else
-                editPos = GetEntityCoords(object)
-                editRot = GetEntityRotation(object, 2)
-            end
-
-            local confirm = IsDisabledControlJustPressed(0, 201) or IsControlJustPressed(0, 201)
-                or IsDisabledControlJustPressed(0, 191) or IsControlJustPressed(0, 191)
-            local rightMousePressed = IsDisabledControlPressed(0, 25)
-                or IsControlPressed(0, 25)
-                or IsDisabledControlJustPressed(0, 25)
-                or IsControlJustPressed(0, 25)
-            local leftMousePressed = IsDisabledControlPressed(0, 24)
-                or IsControlPressed(0, 24)
-                or IsDisabledControlJustPressed(0, 24)
-                or IsControlJustPressed(0, 24)
-            local cancel = not leftMousePressed and not rightMousePressed
-                and (IsDisabledControlJustPressed(0, 177) or IsControlJustPressed(0, 177))
-
-            if confirm or cancel then
-                local finalCoords = GetEntityCoords(object)
-                local finalRot = GetEntityRotation(object, 2)
-                bridgeDebug(libRef, confirm and "success" or "info", ("[pr_scriptTest:manifest] Gizmo finalizado. confirm=%s coords=%.3f %.3f %.3f rot=%.2f %.2f %.2f"):format(
-                    tostring(confirm),
-                    finalCoords.x, finalCoords.y, finalCoords.z,
-                    finalRot.x, finalRot.y, finalRot.z
+            onFinish = function(result)
+                local confirmed = result and result.confirmed == true
+                local coords = result and result.coords or GetEntityCoords(object)
+                local rotation = result and result.rotation or GetEntityRotation(object, 2)
+                bridgeDebug(libRef, confirmed and "success" or "info", ("[pr_scriptTest:manifest] Gizmo finalizado. confirm=%s reason=%s coords=%.3f %.3f %.3f rot=%.2f %.2f %.2f"):format(
+                    tostring(confirmed), tostring(result and result.reason),
+                    coords.x, coords.y, coords.z,
+                    rotation.x, rotation.y, rotation.z
                 ))
 
                 cleanupManifestGizmoTest(libRef, object)
                 libRef.notifications.Notify({
                     title = "Manifest Gizmo",
-                    description = confirm and "Editor confirmado." or "Editor cancelado.",
-                    type = confirm and "success" or "inform"
+                    description = confirmed and "Editor confirmado." or "Editor cancelado e transform restaurado.",
+                    type = confirmed and "success" or "inform"
                 })
                 returnToManifestMenu(libRef)
-                break
-            end
+            end,
+        })
+
+        if not session then
+            cleanupManifestGizmoTest(libRef, object)
+            libRef.notifications.Notify({ title = "Manifest Gizmo", description = "Falha ao iniciar sessão modal.", type = "error" })
+            returnToManifestMenu(libRef)
+            return
         end
 
-        if manifestGizmoTestActive then
-            cleanupManifestGizmoTest(libRef, object)
-            returnToManifestMenu(libRef)
-        end
+        bridgeDebug(libRef, "info", "[pr_scriptTest:manifest] Gizmo modal iniciado; controles pertencem ao pr_bridge.")
+        libRef.notifications.Notify({
+            title = "Manifest Gizmo",
+            description = "ENTER confirma, BACKSPACE cancela, TAB alterna precisão.",
+            type = "inform"
+        })
     end)
 end
 
+local function runManifestGizmoModalExample(libRef)
+    if manifestGizmoTestActive then
+        libRef.notifications.Notify({
+            title = "Manifest Gizmo Modal",
+            description = "Outro teste de gizmo ja esta aberto.",
+            type = "error"
+        })
+        returnToManifestMenu(libRef)
+        return
+    end
+
+    if not libRef.fivem or not libRef.fivem.gizmo or not libRef.fivem.gizmo.await or not libRef.fivem.streaming then
+        libRef.notifications.Notify({
+            title = "Manifest Gizmo Modal",
+            description = "A nova API gizmo.await nao esta disponivel.",
+            type = "error"
+        })
+        returnToManifestMenu(libRef)
+        return
+    end
+
+    CreateThread(function()
+        manifestGizmoTestActive = true
+
+        local loaded, modelHash = libRef.fivem.streaming.requestModel("prop_toolchest_05", 3000)
+        if not loaded then
+            manifestGizmoTestActive = false
+            libRef.notifications.Notify({ title = "Manifest Gizmo Modal", description = "Falha ao carregar o prop.", type = "error" })
+            returnToManifestMenu(libRef)
+            return
+        end
+
+        local ped = PlayerPedId()
+        local spawnCoords = GetOffsetFromEntityInWorldCoords(ped, 0.0, 2.0, 0.0)
+        local object = CreateObjectNoOffset(modelHash, spawnCoords.x, spawnCoords.y, spawnCoords.z, true, true, false)
+        libRef.fivem.streaming.releaseModel(modelHash)
+
+        if not object or object == 0 then
+            manifestGizmoTestActive = false
+            libRef.notifications.Notify({ title = "Manifest Gizmo Modal", description = "Falha ao criar o prop.", type = "error" })
+            returnToManifestMenu(libRef)
+            return
+        end
+
+        SetEntityHeading(object, GetEntityHeading(ped))
+        SetEntityAsMissionEntity(object, true, true)
+        SetEntityCollision(object, false, false)
+        FreezeEntityPosition(object, true)
+
+        bridgeDebug(libRef, "info", "[pr_scriptTest:manifest] Iniciando nova API gizmo.await.")
+        local confirmedResult, finalResult = libRef.fivem.gizmo.await(object, {
+            title = "Manifest Gizmo Modal (nova API)",
+            offset = vector3(0.0, 0.0, 0.0),
+            precisionMode = false,
+            precisionSpeed = 1.0,
+            allowFreeCameraToggle = true,
+            restoreOnCancel = true,
+            ui = true,
+            onUpdate = function()
+                return true
+            end,
+        })
+
+        local result = confirmedResult or finalResult or { confirmed = false, reason = "sem_resultado" }
+        local coords = result.coords or GetEntityCoords(object)
+        local rotation = result.rotation or GetEntityRotation(object, 2)
+        bridgeDebug(libRef, result.confirmed and "success" or "info", ("[pr_scriptTest:manifest] Nova API finalizada. confirm=%s reason=%s coords=%.3f %.3f %.3f rot=%.2f %.2f %.2f"):format(
+            tostring(result.confirmed), tostring(result.reason),
+            coords.x, coords.y, coords.z,
+            rotation.x, rotation.y, rotation.z
+        ))
+
+        cleanupManifestGizmoTest(libRef, object)
+        libRef.notifications.Notify({
+            title = "Manifest Gizmo Modal",
+            description = result.confirmed and "Nova API confirmou e retornou o transform." or "Nova API cancelou e restaurou o transform.",
+            type = result.confirmed and "success" or "inform"
+        })
+        returnToManifestMenu(libRef)
+    end)
+end
 CreateThread(function()
     Wait(1000)
     printManifestState("startup")
@@ -1642,11 +1657,19 @@ openManifestMenu = function(libRef)
                 end
             },
             {
-                title = "Gizmo editor manifest",
-                description = "Testa camera, gizmo, TAB precision e preview.",
+                title = "Gizmo editor manifest (API start)",
+                description = "Mesmo motor visual: testa compatibilidade da API gizmo.start com callback.",
                 icon = "move-3d",
                 onSelect = function()
                     runManifestGizmoEditorExample(libRef)
+                end
+            },
+            {
+                title = "Gizmo modal manifest (nova API)",
+                description = "Mesmo motor visual: testa a API modal gizmo.await, retorno, confirmacao e cancelamento.",
+                icon = "scan",
+                onSelect = function()
+                    runManifestGizmoModalExample(libRef)
                 end
             }
         }

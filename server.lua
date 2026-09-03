@@ -147,6 +147,154 @@ local function sendDbStatus(src)
     })
 end
 
+local JSON_TEST_PATH = "@pr_scriptTest/data/pr_bridge_json_test.json"
+
+local function sendStorageResult(src, title, message, resultType)
+    pr_lib.triggerClientEvent("pr_scriptTest:client:storageResult", src, {
+        title = title,
+        message = message,
+        type = resultType or "inform",
+    })
+end
+
+local function runJsonFileTest(src, action)
+    if not bridgeReady() then return end
+
+    local allowedActions = {
+        save = true,
+        read = true,
+        update = true,
+        delete = true,
+    }
+
+    if not allowedActions[action] then
+        sendStorageResult(src, "JSON", "Acao JSON invalida.", "error")
+        return
+    end
+
+    local ok, success, result, metadata = pcall(function()
+        if action == "save" then
+            return pr_lib.saveJson(JSON_TEST_PATH, {
+                test = "pr_bridge JSON API",
+                source = src,
+                createdAt = os.date("!%Y-%m-%dT%H:%M:%SZ"),
+                counters = {
+                    saves = 1,
+                    updates = 0,
+                },
+            })
+        end
+
+        if action == "read" then
+            if not pr_lib.jsonExists(JSON_TEST_PATH) then
+                return false, "file_not_found"
+            end
+
+            local value = pr_lib.readJson(JSON_TEST_PATH, true)
+            if value == nil then
+                return false, "empty_or_deleted"
+            end
+
+            return true, value
+        end
+
+        if action == "update" then
+            return pr_lib.updateJson(JSON_TEST_PATH, function(current)
+                current = type(current) == "table" and current or {}
+                current.updatedAt = os.date("!%Y-%m-%dT%H:%M:%SZ")
+                current.updatedBy = src
+                current.counters = type(current.counters) == "table" and current.counters or {}
+                current.counters.updates = (tonumber(current.counters.updates) or 0) + 1
+                return current
+            end)
+        end
+
+        return pr_lib.deleteJson(JSON_TEST_PATH)
+    end)
+
+    if not ok then
+        bridgeDebug("error", ("[pr_scriptTest] JSON %s falhou: %s"):format(action, tostring(success)))
+        sendStorageResult(src, "JSON", ("Erro interno: %s"):format(tostring(success)), "error")
+        return
+    end
+
+    if not success then
+        bridgeDebug("warn", ("[pr_scriptTest] JSON %s retornou erro: %s"):format(action, tostring(result)))
+        sendStorageResult(src, "JSON", ("Falha em %s: %s"):format(action, tostring(result)), "error")
+        return
+    end
+
+    local messages = {
+        save = ("Arquivo salvo em data/pr_bridge_json_test.json (%s bytes)."):format(result and result.bytes or "N/A"),
+        read = ("Arquivo lido. test=%s source=%s updates=%s."):format(
+            tostring(result and result.test or "N/A"),
+            tostring(result and result.source or "N/A"),
+            tostring(result and result.counters and result.counters.updates or 0)
+        ),
+        update = ("Arquivo atualizado. updates=%s (%s bytes)."):format(
+            tostring(result and result.counters and result.counters.updates or "N/A"),
+            tostring(metadata and metadata.bytes or "N/A")
+        ),
+        delete = "Conteudo removido com pr_lib.deleteJson; o arquivo agora contem null.",
+    }
+
+    bridgeDebug("success", ("[pr_scriptTest] JSON %s concluido."):format(action))
+    sendStorageResult(src, "JSON", messages[action], "success")
+end
+
+local function runSqlBackupTest(src, mode)
+    if not bridgeReady() then return end
+
+    local paths = {
+        schema = "backups/schema_backup.sql",
+        data = "backups/data_backup.sql",
+        both = "backups/full_backup.sql",
+    }
+
+    if not paths[mode] then
+        sendStorageResult(src, "Backup SQL", "Modo de backup invalido.", "error")
+        return
+    end
+
+    if not pr_lib.database or not pr_lib.database.backup or type(pr_lib.database.backup.create) ~= "function" then
+        sendStorageResult(src, "Backup SQL", "API pr_lib.database.backup indisponivel.", "error")
+        return
+    end
+
+    bridgeDebug("info", ("[pr_scriptTest] Iniciando backup SQL. source=%s mode=%s"):format(src, mode))
+
+    local called, success, result = pcall(pr_lib.database.backup.create, {
+        mode = mode,
+        resource = "pr_scriptTest",
+        path = paths[mode],
+        rowsPerInsert = 100,
+        dropTable = true,
+    })
+
+    if not called then
+        bridgeDebug("error", ("[pr_scriptTest] Backup SQL falhou: %s"):format(tostring(success)))
+        sendStorageResult(src, "Backup SQL", ("Erro interno: %s"):format(tostring(success)), "error")
+        return
+    end
+
+    if not success then
+        bridgeDebug("warn", ("[pr_scriptTest] Backup SQL retornou erro: %s"):format(tostring(result)))
+        sendStorageResult(src, "Backup SQL", ("Falha: %s"):format(tostring(result)), "error")
+        return
+    end
+
+    local message = ("Backup %s salvo em %s. Tabelas: %s | Linhas: %s | Bytes: %s"):format(
+        result.mode or mode,
+        result.path or paths[mode],
+        result.tables or 0,
+        result.rows or 0,
+        result.bytes or 0
+    )
+
+    bridgeDebug("success", ("[pr_scriptTest] %s"):format(message))
+    sendStorageResult(src, "Backup SQL", message, "success")
+end
+
 local function applyVehicleProperties(src, netId, props)
     if not bridgeReady() then return end
 
@@ -383,6 +531,14 @@ end)
 
 RegisterNetEvent("pr_scriptTest:server:dbRequest", function()
     sendDbStatus(source)
+end)
+
+RegisterNetEvent("pr_scriptTest:server:jsonFileTest", function(action)
+    runJsonFileTest(source, action)
+end)
+
+RegisterNetEvent("pr_scriptTest:server:sqlBackupTest", function(mode)
+    runSqlBackupTest(source, mode)
 end)
 
 RegisterNetEvent("pr_scriptTest:server:vehiclePropertiesApply", function(netId, props)
