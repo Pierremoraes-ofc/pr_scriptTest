@@ -1,3 +1,4 @@
+--[[] ]
 CreateThread(function()
 	while not pr_lib or not pr_lib.interact do
 		Wait(100)
@@ -10,6 +11,8 @@ CreateThread(function()
 		distance = 5.0,
 		interactDst = 1.5,
 		showUI = false,
+		ignoreLos = true, -- este ponto ignora obstáculos; false herda a configuração global
+		-- wallDetection = true força a checagem só neste ponto
 		options = {
 			{
 				name = "pr_scriptTest:interact:openTrunk",
@@ -44,36 +47,4 @@ CreateThread(function()
 
 	print(("^2[pr_scriptTest:interact] Porta-malas global registrado com id=%s.^0"):format(tostring(id)))
 end)
-RegisterCommand("pr_interact_hidden_test", function()
-	local ped = PlayerPedId()
-	local coords = GetOffsetFromEntityInWorldCoords(ped, 0.0, 2.0, 0.0)
-	local id = ("pr_scriptTest:interact:hidden:%s"):format(GetGameTimer())
-
-	pr_lib.interact.AddInteraction({
-		id = id,
-		coords = coords,
-		distance = 4.0,
-		interactDst = 1.5,
-		hide = true,
-		options = {
-			{
-				name = id .. ":action",
-				label = "Interacao oculta",
-				action = function()
-					pr_lib.notify({
-						title = "Interact oculto",
-						description = "A interacao foi executada sem exibir indicador na NUI.",
-						type = "success",
-					})
-					pr_lib.interact.RemoveInteraction(id)
-				end,
-			},
-		},
-	})
-
-	pr_lib.notify({
-		title = "Teste do Interact",
-		description = "Foi criada uma interacao oculta dois metros a sua frente. Aproxime-se e use a tecla Interact.",
-		type = "inform",
-	})
-end, false)
+--[[]]

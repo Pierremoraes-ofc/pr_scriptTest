@@ -1,0 +1,10 @@
+-- Consumer-owned UI example. Deliberately does not use registerContext/showContext.
+pr_lib.addCommand('prtest_nui_own', { help = 'Testar NUI própria pelo PR Bridge' }, function()
+    pr_lib.nui.send('prtest:consumer:open', { title = 'PR Bridge — NUI do consumidor', text = 'Esta interface pertence ao pr_scriptTest.' })
+    pr_lib.nui.focus(true, true, false)
+end)
+pr_lib.nui.register('consumerNuiClose', function(_, reply)
+    pr_lib.nui.send('prtest:consumer:close', {})
+    pr_lib.nui.focus(false)
+    reply({ ok = true })
+end)

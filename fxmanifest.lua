@@ -22,6 +22,7 @@ client_scripts {
     "client_manifest.lua",
     "client_translator.lua",
     "client_target_hydrants.lua",
+    "client_target_pickups.lua",
     "client_interact_trunk.lua",
     "client_input_search.lua",
     "client_skillcheck.lua",
@@ -29,6 +30,7 @@ client_scripts {
     "client_progress.lua",
     "client_ox_compat_phase1.lua",
     "client_vehicle_state.lua",
+    "client_consumer_nui.lua",
 }
 
 server_scripts {
