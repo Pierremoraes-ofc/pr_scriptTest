@@ -1,7 +1,7 @@
 name "pr_scriptTest"
 description "Exemplos simples de uso do pr_bridge como biblioteca."
 author "Pierremoraes-ofc / Codex"
-version "0.0.1"
+version "1.0.1"
 repository "https://github.com/Pierremoraes-ofc/pr_scriptTest"
 
 fx_version "cerulean"
